@@ -30,22 +30,32 @@ const isExecutable = (p: string) => {
   }
 };
 
+/** Chemins vérifiés : dossier du projet, lanceur JetBrains, fichier du guide */
+export type PathKind = "project" | "jetbrains" | "guide";
+
+/**
+ * Le chemin est-il acceptable ? null si oui, sinon le message d'erreur. Mêmes règles à l'enregistrement (savePrefs) et
+ * pendant la saisie (fenêtre Préférences, checkPrefPath) : la page apprend seulement si le chemin convient, ce que
+ * l'enregistrement lui disait déjà.
+ */
+export function checkPath(kind: PathKind, value: string): ReturnType<typeof msg> | null {
+  const raw = value.trim();
+  const abs = expandHome(raw);
+  if (kind === "project") return isAbsolute(abs) && isDir(abs) && isDir(join(abs, ".git")) ? null : msg("srv_prefs_project_not_found", { path: raw });
+  if (kind === "jetbrains") return isJetbrainsLauncher(abs, currentPlatform(), homedir()) && isExecutable(abs) ? null : msg("srv_prefs_ide_invalid", { path: raw });
+  return isAbsolute(abs) && /\.html?$/i.test(abs) && isFile(abs) ? null : msg("srv_prefs_guide_not_found", { path: raw });
+}
+
 export function savePrefs(input: Preferences): Preferences {
   if (process.env.N2_DEMO === "1") throw new MessageError(msg("srv_demo_read_only"));
   const p: Preferences = { ...input, projectPath: input.projectPath.trim(), jetbrains: input.jetbrains.trim(), guide: { ...input.guide, path: input.guide.path.trim() } };
   const before = getPrefs();
-  if (p.projectPath !== before.projectPath) {
-    const project = expandHome(p.projectPath);
-    if (!isAbsolute(project) || !isDir(project) || !isDir(join(project, ".git"))) throw new MessageError(msg("srv_prefs_project_not_found", { path: p.projectPath }));
-  }
-  if (p.jetbrains !== before.jetbrains && p.jetbrains) {
-    const ide = expandHome(p.jetbrains);
-    if (!isJetbrainsLauncher(ide, currentPlatform(), homedir()) || !isExecutable(ide)) throw new MessageError(msg("srv_prefs_ide_invalid", { path: p.jetbrains }));
-  }
-  if (p.guide.enabled && (p.guide.path !== before.guide.path || !before.guide.enabled)) {
-    const guide = expandHome(p.guide.path);
-    if (!isAbsolute(guide) || !/\.html?$/i.test(guide) || !isFile(guide)) throw new MessageError(msg("srv_prefs_guide_not_found", { path: p.guide.path }));
-  }
+  const refuse = (error: ReturnType<typeof msg> | null) => {
+    if (error) throw new MessageError(error);
+  };
+  if (p.projectPath !== before.projectPath) refuse(checkPath("project", p.projectPath));
+  if (p.jetbrains !== before.jetbrains && p.jetbrains) refuse(checkPath("jetbrains", p.jetbrains));
+  if (p.guide.enabled && (p.guide.path !== before.guide.path || !before.guide.enabled)) refuse(checkPath("guide", p.guide.path));
   writeRawConfig(applyPreferences(readRawConfig(), p, defaultIde()));
   // projet, guide… ont pu changer : toutes les sources repartent de zéro
   forgetAll();

@@ -24,7 +24,7 @@ import { sentryFrames } from "./sources/sentry.ts";
 import { fetchSlack } from "./sources/slack.ts";
 import { fetchGuide, guideFreshness } from "./sources/guide.ts";
 import { docIndex } from "./sources/docs.ts";
-import { getPrefs, recordSecret, savePrefs } from "./sources/prefs.ts";
+import { checkPath, getPrefs, recordSecret, savePrefs } from "./sources/prefs.ts";
 import { changeRemind as runChangeRemind, readRemind } from "./sources/remind.ts";
 import { REMIND_MAX_BYTES, REMIND_TEXT_MAX, type RemindData } from "../features/remind/logic.ts";
 import { CHOOSABLE_TABS, EDITORS, editorName, LINK_TARGETS } from "../features/prefs/logic.ts";
@@ -267,6 +267,16 @@ export const savePreferences = createServerFn({ method: "POST" })
     } catch (e) {
       return { ok: false as const, error: e instanceof MessageError ? e.msg : msg("srv_raw", { text: redact(e instanceof Error ? e.message : String(e)) || "?" }) };
     }
+  });
+
+// Vérification d'un chemin pendant la saisie (fenêtre Préférences) : rien n'est écrit. Mode démo : pas de vérification
+// (les chemins de la démo sont inventés).
+export const checkPrefPath = createServerFn({ method: "POST" })
+  .validator(z.object({ kind: z.enum(["project", "jetbrains", "guide"]), path: path.refine((p) => p.trim().length > 0) }))
+  .handler(({ data }) => {
+    if (process.env.N2_DEMO === "1") return { ok: true as const, checked: false };
+    const error = checkPath(data.kind, data.path);
+    return error ? { ok: false as const, error } : { ok: true as const, checked: true };
   });
 
 // Le secret : code Konami fait, option du guide cliquée, page Statistiques ouverte (de simples booléens dans la config)
