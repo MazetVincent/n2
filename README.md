@@ -480,7 +480,7 @@ claude mcp add n2 -- bun /path/to/n2/scripts/mcp.ts
 
 For Codex: the same command in the `mcp_servers` section of `~/.codex/config.toml`. What the agent receives comes from your work tools (PRs, alarms, errors): only connect it to an agent you already trust with this project.
 
-**Appearance** (Preferences): a day theme (**Neon sign**, **Classic**, **Miami**) and a night theme (**Neon sign**, **Retrowave**, **Holo**, **Soft aubergine**), shown according to your system's light or dark setting, or always one of the two. Kept in a cookie, per browser, and applied before the first paint (no flash). The neon N2 logo flickers now and then and calls for help in Morse code; that can be turned off in the same place.
+**Appearance** (Preferences): a gallery of the themes, each with a preview; a light theme (**Classic**, **Miami**) becomes the day theme, a dark one (**Retrowave**, **Holo**, **Soft aubergine**) the night theme, and **Neon sign** has both (its light half for the day, its dark half for the night). They are shown according to your system's light or dark setting, or always one of the two. Kept in a cookie, per browser, and applied before the first paint (no flash). The neon N2 logo flickers now and then and calls for help in Morse code; that can be turned off in the same place.
 
 **Shortcuts**: keys **1 to 9** for tabs, **⌘K** for search. The refresh button reloads all data and shows the time of the last update.
 
