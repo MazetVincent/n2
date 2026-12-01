@@ -7,7 +7,7 @@
 import { Dialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import { Tabs } from "@ark-ui/react/tabs";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { css } from "styled-system/css";
@@ -16,7 +16,7 @@ import { Button, ErrorBox, H3, Icon, IconButton, type IconName, input, overlay, 
 import { toaster } from "~/lib/actions";
 import { usePreferences } from "~/lib/data";
 import { getLang, m, msg, setLang } from "~/lib/i18n";
-import { savePreferences } from "~/server/fns";
+import { checkPrefPath, savePreferences } from "~/server/fns";
 import { THEME_FONTS, THEME_GRADIENTS, themeColors } from "~/styles/themes";
 import type { Message } from "~/server/types";
 import { useGuideTouched } from "~/features/secret/Konami";
@@ -267,12 +267,12 @@ function Body({
     code: (
       <>
         <Field title={m.prefs_project()} hint={m.prefs_project_hint()}>
-          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} />
+          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} check="project" />
         </Field>
 
         <Field title={m.prefs_editor()} hint={draft.editor === "github" ? m.prefs_github_hint() : undefined}>
           <Segmented label={m.prefs_editor()} value={draft.editor} onChange={(editor) => set({ editor })} items={EDITORS.map((e) => ({ value: e, label: EDITOR_LABEL[e] }))} />
-          {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} />}
+          {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} check="jetbrains" />}
         </Field>
 
         {/* l'option du guide n'existe qu'une fois le secret débloqué (src/features/secret/Konami.tsx) */}
@@ -292,7 +292,7 @@ function Body({
             />
             {draft.guide.enabled && (
               <>
-                <PathInput label={m.prefs_guide_path()} value={draft.guide.path} onChange={(path) => set({ guide: { ...draft.guide, path } })} />
+                <PathInput label={m.prefs_guide_path()} value={draft.guide.path} onChange={(path) => set({ guide: { ...draft.guide, path } })} check="guide" />
                 {/* réglages transmis au guide à son chargement (src/features/guide/embed.ts) */}
                 <div role="group" aria-labelledby={readingId} className={css({ display: "flex", flexDirection: "column", gap: "2", mt: "1" })}>
                   <span id={readingId} className={css({ fontSize: "sm", color: "muted" })}>
@@ -602,12 +602,64 @@ function SettingSwitch({ title, hint, checked, onChange }: { title: string; hint
   );
 }
 
-function PathInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+type PathKind = Parameters<typeof checkPrefPath>[0]["data"]["kind"];
+const PATH_OK: Record<PathKind, () => string> = { project: m.prefs_path_ok_project, jetbrains: m.prefs_path_ok_jetbrains, guide: m.prefs_path_ok_guide };
+
+/**
+ * Champ d'un chemin. Avec `check`, le serveur le vérifie pendant la saisie (400 ms après la dernière touche, mêmes
+ * règles qu'à l'enregistrement) : ✓ s'il convient, sinon la raison, sous le champ.
+ */
+function PathInput({ label, value, onChange, check }: { label: string; value: string; onChange: (v: string) => void; check?: PathKind }) {
+  const statusId = useId();
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), 400);
+    return () => clearTimeout(t);
+  }, [value]);
+  const path = settled.trim();
+  const q = useQuery({
+    queryKey: ["prefs-path", check, path],
+    queryFn: () => checkPrefPath({ data: { kind: check as PathKind, path } }),
+    enabled: Boolean(check && path),
+    staleTime: 5_000,
+    retry: false,
+  });
+  const active = Boolean(check && value.trim());
+  const waiting = active && (value !== settled || q.isFetching);
+  const result = active && !waiting ? q.data : undefined;
+  const status = waiting ? (
+    <span className={css({ color: "muted" })}>{m.prefs_path_checking()}</span>
+  ) : result?.ok && result.checked ? (
+    <span className={css({ color: "ok", display: "inline-flex", alignItems: "center", gap: "1" })}>
+      <Icon name="check" size={12} />
+      {check && PATH_OK[check]()}
+    </span>
+  ) : result && !result.ok ? (
+    <span className={css({ color: "bad", display: "inline-flex", alignItems: "flex-start", gap: "1" })}>
+      <Icon name="close" size={12} className={css({ mt: "0.5" })} />
+      {msg(result.error)}
+    </span>
+  ) : null;
   return (
-    <label className={css({ display: "flex", flexDirection: "column", gap: "1", fontSize: "sm", color: "muted" })}>
-      {label}
-      <input value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} autoComplete="off" className={css(input.raw(), { fontFamily: "mono", fontSize: "sm" })} />
-    </label>
+    <div className={css({ display: "flex", flexDirection: "column", gap: "1" })}>
+      <label className={css({ display: "flex", flexDirection: "column", gap: "1", fontSize: "sm", color: "muted" })}>
+        {label}
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={result && !result.ok ? true : undefined}
+          aria-describedby={check ? statusId : undefined}
+          className={css(input.raw(), { fontFamily: "mono", fontSize: "sm", _invalid: { borderColor: "bad" } })}
+        />
+      </label>
+      {check && (
+        <span id={statusId} aria-live="polite" className={css({ fontSize: "sm", minH: "1lh", overflowWrap: "anywhere" })}>
+          {status}
+        </span>
+      )}
+    </div>
   );
 }
 
