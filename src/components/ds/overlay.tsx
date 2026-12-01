@@ -22,7 +22,8 @@ const positioner = cva({
 const dialog = cva({
   base: { bg: "surface", border: "1px solid token(colors.border)", borderRadius: "xl", boxShadow: "dialog", outline: "none" },
   variants: {
-    size: { md: { w: "min(640px, 100%)", overflow: "hidden" }, lg: { w: "min(1080px, 100%)", borderRadius: "xl" } },
+    // wide : fenêtre à menu latéral (Préférences)
+    size: { md: { w: "min(640px, 100%)", overflow: "hidden" }, wide: { w: "min(860px, 100%)", overflow: "hidden" }, lg: { w: "min(1080px, 100%)", borderRadius: "xl" } },
   },
   defaultVariants: { size: "md" },
 });

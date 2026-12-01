@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { css } from "styled-system/css";
 import { CommandPalette } from "~/components/command-palette";
 import { branchParam } from "~/features/branches/search";
+import { PREF_SECTIONS } from "~/features/prefs/logic";
 import { Notifier } from "~/features/notify/Notifier";
 import { Konami } from "~/features/secret/Konami";
 import { TopBar, useTabShortcuts } from "~/components/top-bar";
@@ -23,9 +24,14 @@ const FAVICON =
 
 // ?branche=… : branche choisie dans « Ma branche », valable pour tous les onglets. Elle suit chaque navigation
 // (onglets, liens, ⌘K) jusqu'à ce qu'on revienne à la branche actuelle dans le sélecteur.
-// ?fenetre=preferences : fenêtre Préférences ouverte (gardée au rechargement de la page, ex. changement de langue).
+// ?fenetre=preferences : fenêtre Préférences ouverte (gardée au rechargement de la page, ex. changement de langue) ;
+// ?rubrique=… : sa rubrique ouverte (Général par défaut).
 export const Route = createRootRoute({
-  validateSearch: z.object({ branche: branchParam, fenetre: z.enum(["preferences"]).optional().catch(undefined) }),
+  validateSearch: z.object({
+    branche: branchParam,
+    fenetre: z.enum(["preferences"]).optional().catch(undefined),
+    rubrique: z.enum(PREF_SECTIONS).optional().catch(undefined),
+  }),
   search: { middlewares: [retainSearchParams(["branche"])] },
   head: () => ({
     meta: [{ charSet: "utf-8" }, { name: "viewport", content: "width=device-width, initial-scale=1" }, { title: "N2" }],

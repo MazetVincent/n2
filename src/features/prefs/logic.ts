@@ -36,6 +36,28 @@ export type LinkTarget = (typeof LINK_TARGETS)[number];
 export const opensInChrome = (target: LinkTarget, e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) =>
   target === "chrome" && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
+/**
+ * Rubriques de la fenêtre Préférences, dans l'ordre du menu (?rubrique=… dans l'adresse, route racine).
+ * La langue et le thème (cookies) s'appliquent tout de suite ; le reste attend « Enregistrer ».
+ */
+export const PREF_SECTIONS = ["general", "apparence", "onglets", "code"] as const;
+export type PrefSection = (typeof PREF_SECTIONS)[number];
+
+/**
+ * Rubriques dont un réglage à enregistrer diffère de `saved` (vide : rien à enregistrer). Les onglets sont comparés
+ * sans tenir compte de l'ordre (décocher puis recocher ne change rien) ; le secret et le fichier des rappels ne se
+ * changent pas ici.
+ */
+export function changedSections(saved: Preferences, draft: Preferences): Set<PrefSection> {
+  const changed = new Set<PrefSection>();
+  if (draft.links !== saved.links) changed.add("general");
+  const tabs = (p: Preferences) => [...p.tabs].sort().join(",");
+  if (tabs(draft) !== tabs(saved)) changed.add("onglets");
+  const g = (p: Preferences) => [p.guide.enabled, p.guide.path, p.guide.references, p.guide.terms].join("\0");
+  if (draft.editor !== saved.editor || draft.jetbrains !== saved.jetbrains || draft.projectPath !== saved.projectPath || g(draft) !== g(saved)) changed.add("code");
+  return changed;
+}
+
 export interface Preferences {
   /** catégories cochées (parmi CHOOSABLE_TABS) */
   tabs: TabPath[];

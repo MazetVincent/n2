@@ -1,14 +1,17 @@
-// Préférences (icône boulon, à droite de la cloche) : langue, apparence (thèmes), onglets affichés, éditeur où ouvrir le code,
-// chemin du projet, guide (fichier et lecture), et le fichier de « Remind me » (affiché seulement). La langue et le thème
-// sont des cookies du navigateur (la langue recharge la page, le thème s'applique tout de suite, sans « Enregistrer ») ;
-// le reste est écrit dans config.local.json par le serveur, qui vérifie les chemins avant d'enregistrer.
+// Préférences (icône boulon, à droite de la cloche), en rubriques (menu à gauche, en haut sur un écran étroit) :
+//   Général : langue, où s'ouvrent les liens, diagnostic ; Apparence : thèmes ; Onglets : onglets affichés ;
+//   Projet et code : chemin du projet, éditeur, guide (fichier et lecture), fichier de « Remind me » (affiché seulement).
+// La langue et le thème sont des cookies du navigateur (la langue recharge la page, le thème s'applique tout de suite,
+// sans « Enregistrer ») ; le reste est écrit dans config.local.json par le serveur, qui vérifie les chemins avant
+// d'enregistrer. Une rubrique modifiée porte un point dans le menu ; fermer avec des modifications demande confirmation.
 import { Dialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
+import { Tabs } from "@ark-ui/react/tabs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { css } from "styled-system/css";
-import { Button, ErrorBox, H3, Icon, IconButton, input, overlay, Segmented, Skeleton, Switch, ToggleChip } from "~/components/ds";
+import { Button, ErrorBox, H3, Icon, IconButton, type IconName, input, overlay, Segmented, Skeleton, Switch, ToggleChip } from "~/components/ds";
 import { toaster } from "~/lib/actions";
 import { usePreferences } from "~/lib/data";
 import { getLang, m, msg, setLang } from "~/lib/i18n";
@@ -17,7 +20,7 @@ import type { Message } from "~/server/types";
 import { useGuideTouched } from "~/features/secret/Konami";
 import { DAY_THEMES, NIGHT_THEMES, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
 import { getTheme, setTheme } from "~/features/theme/theme";
-import { CHOOSABLE_TABS, EDITOR_LABEL, EDITORS, HOME_TAB, LINK_TARGETS, TAB_GROUPS, type LinkTarget, type Preferences, type TabPath } from "./logic";
+import { CHOOSABLE_TABS, changedSections, EDITOR_LABEL, EDITORS, HOME_TAB, LINK_TARGETS, type LinkTarget, PREF_SECTIONS, type PrefSection, type Preferences, TAB_GROUPS, type TabPath } from "./logic";
 
 const TAB_LABEL: Record<string, () => string> = {
   "/pull-requests": m.tab_pull_requests,
@@ -31,18 +34,29 @@ const TAB_LABEL: Record<string, () => string> = {
 /** Libellé de chaque groupe de la barre d'onglets, par son premier onglet (TAB_GROUPS, src/features/prefs/logic.ts) */
 const GROUP_LABEL: Record<string, () => string> = { "/dashboard": m.prefs_group_today, "/carte": m.prefs_group_code, "/observabilite": m.prefs_group_prod };
 
-// La fenêtre est ouverte par l'adresse (?fenetre=preferences, route racine) : elle reste ouverte quand la page est
-// rechargée (changement de langue). Ouvrir et fermer remplacent l'adresse : le bouton retour ne la rouvre pas.
+/** Rubriques du menu : nom et icône */
+const SECTION: Record<PrefSection, { label: () => string; icon: IconName }> = {
+  general: { label: m.prefs_section_general, icon: "sliders" },
+  apparence: { label: m.prefs_section_appearance, icon: "palette" },
+  onglets: { label: m.prefs_section_tabs, icon: "tabs" },
+  code: { label: m.prefs_section_code, icon: "code" },
+};
+
+// La fenêtre est ouverte par l'adresse (?fenetre=preferences&rubrique=…, route racine) : elle reste ouverte, sur la même
+// rubrique, quand la page est rechargée (changement de langue). Ouvrir, fermer et changer de rubrique remplacent
+// l'adresse : le bouton retour ne la rouvre pas.
 export function PreferencesButton({ className }: { className: string }) {
-  const open = useSearch({ strict: false }).fenetre === "preferences";
+  const search = useSearch({ strict: false });
+  const open = search.fenetre === "preferences";
   const navigate = useNavigate();
-  const setOpen = (o: boolean) => void navigate({ to: ".", search: (s) => ({ ...s, fenetre: o ? "preferences" : undefined }), replace: true, resetScroll: false });
+  const go = (fenetre: "preferences" | undefined, rubrique?: PrefSection) =>
+    void navigate({ to: ".", search: (s) => ({ ...s, fenetre, rubrique: fenetre && rubrique !== "general" ? rubrique : undefined }), replace: true, resetScroll: false });
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={m.prefs_title()} title={m.prefs_title()} aria-haspopup="dialog" className={className}>
+      <button type="button" onClick={() => go("preferences")} aria-label={m.prefs_title()} title={m.prefs_title()} aria-haspopup="dialog" className={className}>
         <Icon name="nut" size={16} />
       </button>
-      <PreferencesDialog open={open} onOpenChange={setOpen} />
+      <PreferencesDialog open={open} onClose={() => go(undefined)} section={search.rubrique ?? "general"} onSection={(r) => go("preferences", r)} />
     </>
   );
 }
@@ -73,14 +87,27 @@ function keepDraft(draft: Preferences) {
   }
 }
 
-function PreferencesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function PreferencesDialog({ open, onClose, section, onSection }: { open: boolean; onClose: () => void; section: PrefSection; onSection: (s: PrefSection) => void }) {
+  // des modifications pas encore enregistrées ? (tenu à jour par Body) : Échap, la croix ou un clic à côté demandent alors confirmation
+  const dirty = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const close = () => {
+    setConfirming(false);
+    dirty.current = false;
+    onClose();
+  };
+  const requestClose = () => (dirty.current ? setConfirming(true) : close());
+  const onDirty = useCallback((d: boolean) => {
+    dirty.current = d;
+    if (!d) setConfirming(false);
+  }, []);
   return (
-    <Dialog.Root open={open} onOpenChange={(d) => onOpenChange(d.open)} lazyMount unmountOnExit>
+    <Dialog.Root open={open} onOpenChange={(d) => !d.open && requestClose()} lazyMount unmountOnExit>
       <Portal>
         <Dialog.Backdrop className={overlay.backdrop} />
         <Dialog.Positioner className={overlay.positioner({ align: "scroll" })}>
-          <Dialog.Content className={overlay.dialog({ size: "md" })}>
-            <div className={css({ display: "flex", alignItems: "center", justifyContent: "space-between", px: "5", pt: "4", pb: "2" })}>
+          <Dialog.Content className={overlay.dialog({ size: "wide" })}>
+            <div className={css({ display: "flex", alignItems: "center", justifyContent: "space-between", px: "5", pt: "4", pb: "3", borderBottom: "1px solid token(colors.border)" })}>
               <Dialog.Title className={css({ textStyle: "heading" })}>{m.prefs_title()}</Dialog.Title>
               <Dialog.CloseTrigger asChild>
                 <IconButton label={m.prefs_cancel()}>
@@ -88,7 +115,14 @@ function PreferencesDialog({ open, onOpenChange }: { open: boolean; onOpenChange
                 </IconButton>
               </Dialog.CloseTrigger>
             </div>
-            <Body onDone={() => onOpenChange(false)} />
+            <Body
+              section={section}
+              onSection={onSection}
+              onDirty={onDirty}
+              confirming={confirming}
+              onKeepEditing={() => setConfirming(false)}
+              onDone={close}
+            />
           </Dialog.Content>
         </Dialog.Positioner>
       </Portal>
@@ -98,7 +132,23 @@ function PreferencesDialog({ open, onOpenChange }: { open: boolean; onOpenChange
 
 const LINK_LABEL: Record<LinkTarget, () => string> = { browser: m.prefs_links_browser, chrome: m.prefs_links_chrome };
 
-function Body({ onDone }: { onDone: () => void }) {
+function Body({
+  section,
+  onSection,
+  onDirty,
+  confirming,
+  onKeepEditing,
+  onDone,
+}: {
+  section: PrefSection;
+  onSection: (s: PrefSection) => void;
+  onDirty: (dirty: boolean) => void;
+  /** fermeture demandée avec des modifications : le pied de la fenêtre demande quoi en faire */
+  confirming: boolean;
+  onKeepEditing: () => void;
+  /** ferme la fenêtre sans rien demander */
+  onDone: () => void;
+}) {
   const q = usePreferences();
   const saved = q.data?.ok ? q.data.data : undefined;
   // après un changement de langue : le brouillon d'avant le rechargement (le secret, lui, vient toujours du serveur)
@@ -115,6 +165,16 @@ function Body({ onDone }: { onDone: () => void }) {
   const touchGuide = useGuideTouched();
   const readingId = useId();
   const qc = useQueryClient();
+  const changed = saved && draft ? changedSections(saved, draft) : new Set<PrefSection>();
+  const dirty = changed.size > 0;
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
+  // écran étroit : le menu défile en largeur, la rubrique ouverte (rechargement, lien) y reste visible
+  const list = useRef<HTMLDivElement>(null);
+  const ready = draft !== undefined;
+  useEffect(() => {
+    if (ready) list.current?.querySelector(`[data-value="${section}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [section, ready]);
 
   const save = useMutation({
     mutationFn: (p: Preferences) => savePreferences({ data: p }),
@@ -136,15 +196,9 @@ function Body({ onDone }: { onDone: () => void }) {
   const lang = getLang();
   const allTabs = draft.tabs.length === CHOOSABLE_TABS.length;
 
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(null);
-        save.mutate(draft);
-      }}
-    >
-      <div className={css({ px: "5", pb: "4", display: "flex", flexDirection: "column", gap: "1" })}>
+  const panels: Record<PrefSection, ReactNode> = {
+    general: (
+      <>
         <Field title={m.prefs_language()} hint={m.prefs_language_reload()}>
           <Segmented
             label={m.prefs_language()}
@@ -161,55 +215,62 @@ function Body({ onDone }: { onDone: () => void }) {
           />
         </Field>
 
-        <ThemeField />
+        <Field title={m.prefs_links()} hint={draft.links === "chrome" ? m.prefs_links_chrome_hint() : undefined}>
+          <Segmented label={m.prefs_links()} value={draft.links} onChange={(links) => set({ links })} items={LINK_TARGETS.map((t) => ({ value: t, label: LINK_LABEL[t]() }))} />
+        </Field>
 
-        {/* le titre est un simple texte ; « Tout afficher / Tout masquer » sur sa ligne ; une ligne par groupe de la barre */}
-        <Field
-          title={m.prefs_tabs()}
-          hint={m.prefs_tabs_hint()}
-          action={
-            <Button variant="link" size="xs" onClick={() => set({ tabs: allTabs ? [] : [...CHOOSABLE_TABS] })}>
-              {allTabs ? m.prefs_hide_all() : m.prefs_show_all()}
-            </Button>
-          }
-        >
-          <div className={css({ display: "grid", gridTemplateColumns: "max-content repeat(3, minmax(0, 1fr))", alignItems: "center", columnGap: "2", rowGap: "1.5", smDown: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } })}>
-            {TAB_GROUPS.map((group, i) => (
-              <Fragment key={i}>
-                <span className={css({ textStyle: "caption", color: "muted", pr: "2", smDown: { gridColumn: "1 / -1", pt: "1" } })}>{GROUP_LABEL[group[0]]?.()}</span>
-                {group.includes(HOME_TAB as never) && (
-                  <ToggleChip pressed disabled icon={<Icon name="lock" size={12} />} title={m.prefs_tabs_hint()} onClick={() => {}}>
-                    {m.tab_dashboard()}
-                  </ToggleChip>
-                )}
-                {CHOOSABLE_TABS.filter((t) => (group as readonly TabPath[]).includes(t)).map((t) => (
-                  <ToggleChip key={t} pressed={draft.tabs.includes(t)} onClick={() => toggleTab(t, !draft.tabs.includes(t))}>
-                    {TAB_LABEL[t]()}
-                  </ToggleChip>
-                ))}
-                {/* chaque groupe commence sur une nouvelle ligne */}
-                <span aria-hidden className={css({ gridColumn: "1 / -1", h: 0 })} />
-              </Fragment>
-            ))}
-          </div>
+        <Field title={m.prefs_diagnostic()} hint={m.prefs_diagnostic_hint()}>
+          <Link to="/sources" onClick={onDone} className={css({ fontSize: "md", color: "info", alignSelf: "flex-start" })}>
+            {m.prefs_source_status()} →
+          </Link>
+        </Field>
+      </>
+    ),
+
+    apparence: <ThemeField />,
+
+    // une ligne par groupe de la barre ; « Tout afficher / Tout masquer » sur la ligne du titre
+    onglets: (
+      <Field
+        title={m.prefs_tabs()}
+        hint={m.prefs_tabs_hint()}
+        action={
+          <Button variant="link" size="xs" onClick={() => set({ tabs: allTabs ? [] : [...CHOOSABLE_TABS] })}>
+            {allTabs ? m.prefs_hide_all() : m.prefs_show_all()}
+          </Button>
+        }
+      >
+        <div className={css({ display: "grid", gridTemplateColumns: "max-content repeat(3, minmax(0, 1fr))", alignItems: "center", columnGap: "2", rowGap: "1.5", smDown: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } })}>
+          {TAB_GROUPS.map((group, i) => (
+            <Fragment key={i}>
+              <span className={css({ textStyle: "caption", color: "muted", pr: "2", smDown: { gridColumn: "1 / -1", pt: "1" } })}>{GROUP_LABEL[group[0]]?.()}</span>
+              {group.includes(HOME_TAB as never) && (
+                <ToggleChip pressed disabled icon={<Icon name="lock" size={12} />} title={m.prefs_tabs_hint()} onClick={() => {}}>
+                  {m.tab_dashboard()}
+                </ToggleChip>
+              )}
+              {CHOOSABLE_TABS.filter((t) => (group as readonly TabPath[]).includes(t)).map((t) => (
+                <ToggleChip key={t} pressed={draft.tabs.includes(t)} onClick={() => toggleTab(t, !draft.tabs.includes(t))}>
+                  {TAB_LABEL[t]()}
+                </ToggleChip>
+              ))}
+              {/* chaque groupe commence sur une nouvelle ligne */}
+              <span aria-hidden className={css({ gridColumn: "1 / -1", h: 0 })} />
+            </Fragment>
+          ))}
+        </div>
+      </Field>
+    ),
+
+    code: (
+      <>
+        <Field title={m.prefs_project()} hint={m.prefs_project_hint()}>
+          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} />
         </Field>
 
         <Field title={m.prefs_editor()} hint={draft.editor === "github" ? m.prefs_github_hint() : undefined}>
           <Segmented label={m.prefs_editor()} value={draft.editor} onChange={(editor) => set({ editor })} items={EDITORS.map((e) => ({ value: e, label: EDITOR_LABEL[e] }))} />
           {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} />}
-        </Field>
-
-        <Field title={m.prefs_links()} hint={draft.links === "chrome" ? m.prefs_links_chrome_hint() : undefined}>
-          <Segmented label={m.prefs_links()} value={draft.links} onChange={(links) => set({ links })} items={LINK_TARGETS.map((t) => ({ value: t, label: LINK_LABEL[t]() }))} />
-        </Field>
-
-        <Field title={m.prefs_project()} hint={m.prefs_project_hint()}>
-          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} />
-        </Field>
-
-        {/* affiché seulement : la page ne peut pas changer le fichier que N2 écrit (docs/adr/0010-fichier-de-rappels.md) */}
-        <Field title={m.prefs_remind_path()} hint={m.prefs_remind_config_hint()}>
-          <code className={css({ fontFamily: "mono", fontSize: "sm", overflowWrap: "anywhere" })}>{draft.remindPath}</code>
         </Field>
 
         {/* l'option du guide n'existe qu'une fois le secret débloqué (src/features/secret/Konami.tsx) */}
@@ -248,26 +309,124 @@ function Body({ onDone }: { onDone: () => void }) {
           </Field>
         )}
 
-        <Field title={m.prefs_diagnostic()} hint={m.prefs_diagnostic_hint()}>
-          <Link to="/sources" onClick={onDone} className={css({ fontSize: "md", color: "info" })}>
-            {m.prefs_source_status()} →
-          </Link>
+        {/* affiché seulement : la page ne peut pas changer le fichier que N2 écrit (docs/adr/0010-fichier-de-rappels.md) */}
+        <Field title={m.prefs_remind_path()} hint={m.prefs_remind_config_hint()}>
+          <code className={css({ fontFamily: "mono", fontSize: "sm", overflowWrap: "anywhere" })}>{draft.remindPath}</code>
         </Field>
+      </>
+    ),
+  };
 
-        {error && <p role="alert" className={css({ mt: "2", color: "bad", fontSize: "md" })}>{msg(error)}</p>}
-      </div>
-      <div className={css({ display: "flex", alignItems: "center", gap: "2", px: "5", py: "3", borderTop: "1px solid token(colors.border)" })}>
-        <span className={css({ textStyle: "caption", color: "muted", mr: "auto" })}>{m.prefs_saved_where()}</span>
-        <Button size="sm" onClick={onDone}>
-          {m.prefs_cancel()}
-        </Button>
-        <Button size="sm" variant="solid" type="submit" disabled={save.isPending}>
-          {m.prefs_save()}
-        </Button>
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        save.mutate(draft);
+      }}
+      className={css({ display: "flex", flexDirection: "column", h: "min(620px, calc(90vh - 60px))", smDown: { h: "calc(90vh - 60px)" } })}
+    >
+      {/* menu des rubriques (onglets verticaux ; en haut, horizontal, sur un écran étroit) et la rubrique ouverte, qui défile seule */}
+      <Tabs.Root
+        value={section}
+        onValueChange={(e) => onSection(e.value as PrefSection)}
+        orientation="vertical"
+        className={css({ flex: 1, minH: 0, display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", smDown: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "auto minmax(0, 1fr)" } })}
+      >
+        <Tabs.List
+          ref={list}
+          aria-label={m.prefs_sections()}
+          className={css({
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.5",
+            p: "2",
+            bg: "surface.alt",
+            borderRight: "1px solid token(colors.border)",
+            smDown: { flexDirection: "row", overflowX: "auto", borderRight: "none", borderBottom: "1px solid token(colors.border)" },
+          })}
+        >
+          {PREF_SECTIONS.map((s) => (
+            <Tabs.Trigger key={s} value={s} className={sectionTab}>
+              <Icon name={SECTION[s].icon} size={16} />
+              {SECTION[s].label()}
+              {changed.has(s) && (
+                <span title={m.prefs_unsaved()} className={css({ ml: "auto", w: "2", h: "2", borderRadius: "full", bg: "accent", flex: "none", boxShadow: "neonText", smDown: { ml: "1" } })}>
+                  <span className={srOnly}>{m.prefs_section_changed()}</span>
+                </span>
+              )}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        {PREF_SECTIONS.map((s) => (
+          <Tabs.Content key={s} value={s} className={css({ overflowY: "auto", px: "5", pb: "4", display: "flex", flexDirection: "column", gap: "1", _focusVisible: { outline: "none" } })}>
+            {panels[s]}
+          </Tabs.Content>
+        ))}
+      </Tabs.Root>
+
+      {/* pied : où c'est enregistré (ou qu'il reste des modifications), l'erreur du serveur, et les boutons */}
+      <div className={css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2", px: "5", py: "3", borderTop: "1px solid token(colors.border)" })}>
+        {error && <p role="alert" className={css({ flexBasis: "100%", color: "bad", fontSize: "md" })}>{msg(error)}</p>}
+        {confirming ? (
+          <span role="alert" className={css({ flex: "1 1 auto", fontSize: "md", fontWeight: "semibold" })}>
+            {m.prefs_discard_question()}
+          </span>
+        ) : (
+          <span className={css({ flex: "1 1 auto", textStyle: "caption", color: dirty ? "text" : "muted", display: "inline-flex", alignItems: "center", gap: "1.5" })}>
+            {dirty && <span aria-hidden className={css({ w: "2", h: "2", borderRadius: "full", bg: "accent", boxShadow: "neonText", flex: "none" })} />}
+            {dirty ? m.prefs_unsaved() : m.prefs_saved_where()}
+          </span>
+        )}
+        {/* les boutons restent ensemble, à droite (sur une seconde ligne si la place manque) */}
+        <div className={css({ display: "flex", gap: "2", ml: "auto" })}>
+          {confirming ? (
+            <>
+              <Button size="sm" onClick={onKeepEditing} autoFocus>
+                {m.prefs_keep_editing()}
+              </Button>
+              <Button size="sm" onClick={onDone}>
+                {m.prefs_discard()}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={onDone}>
+              {m.prefs_cancel()}
+            </Button>
+          )}
+          <Button size="sm" variant="solid" type="submit" disabled={!dirty || save.isPending}>
+            {m.prefs_save()}
+          </Button>
+        </div>
       </div>
     </form>
   );
 }
+
+const sectionTab = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "2.5",
+  w: "full",
+  px: "3",
+  py: "2",
+  border: "none",
+  borderRadius: "md",
+  bg: "transparent",
+  textAlign: "left",
+  fontFamily: "display",
+  fontWeight: "semibold",
+  fontSize: "md",
+  color: "muted",
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+  _hover: { color: "text", bg: "surface" },
+  _selected: { color: "text", bg: "surface", boxShadow: "neonFrame", textShadow: "neonText" },
+  _focusVisible: { outline: "2px solid token(colors.accent)", outlineOffset: "-2px" },
+  smDown: { w: "auto" },
+});
+
+const srOnly = css({ position: "absolute", w: "1px", h: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" });
 
 const THEME_LABEL: Record<ThemeId, () => string> = { enseigne: m.theme_enseigne, classique: m.theme_classique, miami: m.theme_miami, retrowave: m.theme_retrowave, holo: m.theme_holo, aubergine: m.theme_aubergine };
 
