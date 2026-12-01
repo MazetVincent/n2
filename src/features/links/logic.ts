@@ -13,7 +13,7 @@ export interface QuickLink {
   keywords?: string;
 }
 
-/** Un lien de la config : seuls les liens https sont gardés (ils s'ouvrent dans Chrome, voir server/open.ts) */
+/** Un lien de la config : seuls les liens https sont gardés (avec ui.links « chrome », N2 accepte de les ouvrir dans Chrome, voir server/open.ts) */
 export interface LinkConfig {
   label: string;
   url: string;

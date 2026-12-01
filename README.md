@@ -93,7 +93,7 @@ N2 starts on `http://n2.localhost:4848` with made-up data for everything that ne
 
 - **macOS**, **Linux**, or **Windows with WSL2** (see [Linux and Windows (WSL2)](#linux-and-windows-wsl2); Windows without WSL is not supported);
 - **[Bun](https://bun.sh)**;
-- **Google Chrome** (links open in a new Chrome tab; on Linux without Chrome and on WSL, in the default browser);
+- a recent browser: **Chrome**, **Firefox** (or a derivative: Zen…) or **Safari**. Links open in a new tab of that browser; to send them to Google Chrome instead, see `ui.links` in [the configuration](#configuration-configlocaljson);
 - **PhpStorm** (optional, to open a file at the right line; another JetBrains IDE, VS Code or Cursor work too);
 - a local clone of **the project you want to follow**;
 - the CLIs of the tools you want to connect, see [Connecting each part](#connecting-each-part).
@@ -122,7 +122,7 @@ N2 answers on **http://n2.localhost:4747**, but it is **locked**: only your brow
 bun run open
 ```
 
-Chrome opens on N2, unlocked; from then on your bookmarks and `http://n2.localhost:4747` work directly. See [Who can open N2?](#who-can-open-n2).
+Chrome opens on N2, unlocked; from then on your bookmarks and `http://n2.localhost:4747` work directly. For another browser (Firefox, Safari…): `bun run open --print` prints the unlock address (valid for 2 minutes, once), to paste into that browser. See [Who can open N2?](#who-can-open-n2).
 
 **Why `n2.localhost`?** Any `.localhost` name leads to your own machine, with nothing to install or configure (Chrome knows it). An old bookmark on `http://127.0.0.1:4747` is redirected to `http://n2.localhost:4747`; unlock N2 once under that name (`bun run open`). Preferences kept in the browser (snoozed items, "My branch" filter, notifications, language) belong to each address: set them again once. To keep the old address (for a browser that would not know `.localhost`): `N2_HOST=127.0.0.1`, for the server as well as for `bun run open`.
 
@@ -136,7 +136,7 @@ N2 also runs on **Linux** and on **Windows with WSL2** (N2 in the Linux distribu
 
 | | macOS | Linux | WSL2 |
 |---|---|---|---|
-| Links | new Chrome tab (`open -a`) | `google-chrome` if installed, otherwise the default browser (`xdg-open`) | Windows default browser (`rundll32.exe url.dll,FileProtocolHandler`) |
+| Links with `ui.links: "chrome"` (by default: new tab of the browser N2 is open in) | new Chrome tab (`open -a`) | `google-chrome` if installed, otherwise the default browser (`xdg-open`) | Windows default browser (`rundll32.exe url.dll,FileProtocolHandler`) |
 | `bun run open` | Chrome, through AppleScript | same command as links; without a display (SSH), the address is printed | same command as links |
 | JetBrains launcher | `/Applications/<IDE>.app/Contents/MacOS/<ide>` | JetBrains Toolbox script (`~/.local/share/JetBrains/Toolbox/scripts/phpstorm`, default) or `/opt/<IDE>/bin/<ide>.sh` | same as Linux (IDE installed in WSL, shown through WSLg); simpler: VS Code or Cursor |
 | VS Code, Cursor | `vscode://file/…` | same, through `xdg-open` | `vscode://vscode-remote/wsl+<distribution>/…`: the Windows editor opens the file in WSL (**WSL** extension required) |
@@ -167,11 +167,11 @@ Everything specific to your account and project lives in `config.local.json`, **
 | `guide` | no | Guide tab and "In the guide" links |
 | `remind` | no | Markdown file for "Remind me" (`remind.path`, `~/.config/n2/remind.md` by default; set here only, not in Preferences) |
 | `links` | no | personal quick links in ⌘K |
-| `ui` | no | preferences set inside N2 (bolt icon, top right): visible tabs (`ui.tabs`), editor to open code in (`ui.editor`: `jetbrains`, `vscode`, `cursor` or `github`) |
+| `ui` | no | preferences set inside N2 (bolt icon, top right): visible tabs (`ui.tabs`), editor to open code in (`ui.editor`: `jetbrains`, `vscode`, `cursor` or `github`), where links open (`ui.links`: `browser`, the default, a new tab of the browser N2 is open in; `chrome`, a plain click opens the link in Google Chrome, ⌘-click and middle-click staying in the browser) |
 
 "Required" sections must exist in the file; if you don't use the matching tool, keep the example values: the card concerned will simply show an error.
 
-**Preferences** (bolt icon, right of the bell): language, appearance, visible tabs (the Dashboard always is), editor to open code in (JetBrains, VS Code, Cursor or GitHub), project path, guide on or off and its path. Everything except language and appearance (browser cookies) is written to `config.local.json`; N2 checks paths before saving and reloads its sources straight away, without restarting. Statistics is a discreet tab: always last on the right, invisible, absent from ⌘K and from keys 1 to 9. A hidden tab can still be found in ⌘K; keys 1 to 9 follow the visible tabs.
+**Preferences** (bolt icon, right of the bell): language, appearance, visible tabs (the Dashboard always is), editor to open code in (JetBrains, VS Code, Cursor or GitHub), browser to open links in (this one or Google Chrome), project path, guide on or off and its path. Everything except language and appearance (browser cookies) is written to `config.local.json`; N2 checks paths before saving and reloads its sources straight away, without restarting. Statistics is a discreet tab: always last on the right, invisible, absent from ⌘K and from keys 1 to 9. A hidden tab can still be found in ⌘K; keys 1 to 9 follow the visible tabs.
 
 Full example: [`config.example.json`](config.example.json). Each option is detailed in the section of the part concerned below. Paths accept `~/`.
 
@@ -441,7 +441,7 @@ To add your own links (production, staging, back office…):
 | Field | Purpose |
 |---|---|
 | `label` | displayed text |
-| `url` | `https` links only; N2 then agrees to open that exact site in Chrome (not its subdomains) |
+| `url` | `https` links only; with `ui.links: "chrome"`, N2 then agrees to open that exact site in Chrome (not its subdomains) |
 | `group` | section in ⌘K ("Links" by default), searchable |
 | `keywords` | extra search keywords ("prod bo") |
 
@@ -468,7 +468,7 @@ To add your own links (production, staging, back office…):
 
 **Notifications**: the tab title shows the number of urgent items ("(3) N2") and tabs carry counters. The bell in the top bar turns on system notifications (through the browser): new urgent items, meeting in 5 minutes (click = join), Slack direct messages and mentions, GitHub · Jira news. Once per new item, nothing for what already existed when you turned it on. An N2 tab must stay open.
 
-**Global search: ⌘K**: PRs, tickets, errors, parts, subfolders, libraries, files, guide sections and glossary, quick links. An external item opens in a **new Chrome tab**, a file in **the chosen editor** (Preferences) at the right line.
+**Global search: ⌘K**: PRs, tickets, errors, parts, subfolders, libraries, files, guide sections and glossary, quick links. An external item opens in a **new tab** (or in Chrome, depending on `ui.links`), a file in **the chosen editor** (Preferences) at the right line.
 
 **Source status** (⌘K "Source status", or Preferences → Diagnostics): for each source since N2 started, the state of the last read, its duration, the last success, the number of reads and failures, and the last error; a source without a config section is "not configured", not failing. N2's log only records what matters: failures, reads longer than 5 s and the return to normal (`[n2] source=… ms échec=…`).
 
@@ -529,13 +529,13 @@ sh scripts/autostart.sh uninstall
 | `bun run setup` | anti-secret hooks, `config.local.json`, translations, Panda styles |
 | `bun run dev` | development server (hot reload) |
 | `bun run demo` | N2 with made-up data (port 4848), no config or account: to try it, show it or test it |
-| `bun run open` | opens N2 in Chrome and unlocks it for that browser; `--reset`: new token, signs out every browser |
+| `bun run open` | opens N2 in Chrome and unlocks it for that browser; `--print`: only prints the unlock address, for another browser; `--reset`: new token, signs out every browser |
 | `bun run status` | N2's state in one line (urgent items, CI of the main branch and of your branch, failing sources); `--json`: the versioned JSON from `/api/status` (`schemaVersion`), for a menu bar or a script |
 | `bun run mcp` | N2's MCP server (stdio), to declare in Claude Code or Codex; see [Everyday features](#everyday-features) |
 | `bun run build` | production build |
 | `bun run start` | build, then production server (used by autostart) |
 | `bun run test` | tests (Vitest): safeguards, map, impact, "To do", calendar, Slack, deployments, guide, search… |
-| `bun run test:e2e` | browser tests (Playwright, N2 in demo mode): every tab without errors, lock, accessibility. Locally with the installed Google Chrome; run it from a different copy than the one served by autostart |
+| `bun run test:e2e` | browser tests (Playwright, N2 in demo mode): every tab without errors, lock, links, accessibility, in Chromium and Firefox. Locally with the installed Google Chrome and Playwright's Firefox (`bunx playwright install firefox`); run it from a different copy than the one served by autostart |
 | `bun run typecheck` | TypeScript check |
 | `bun run codegen` | regenerates the Panda styles (`styled-system/`) |
 | `bun run i18n` | compiles `messages/*.json` into typed functions (`src/paraglide/`); `dev`, `test` and `typecheck` already do it |
@@ -604,8 +604,8 @@ sh scripts/autostart.sh uninstall
 
 > Cookies ignore the port: a cookie set for `127.0.0.1` is sent to **every** server on `127.0.0.1`, whatever its port. That is why N2 opens as `n2.localhost`: its cookie is only sent to that name, not to other local servers (opened as `localhost` or `127.0.0.1`), and the old `127.0.0.1` cookie is erased on redirect. One case remains: another server on your machine that you would yourself open as `http://n2.localhost:<other port>`. When in doubt, `bun run open --reset` makes the old cookie useless.
 
-- **Openings controlled on the server**: Chrome only opens GitHub, the configured Jira site, Sentry, the AWS console, npm, Teams, Outlook, the Microsoft sign-in page, Slack, dynamic environments (`deploy.envUrl`), quick links from the config (exact site) and documentation links read from the npm registry. The editor (JetBrains, VS Code, Cursor, GitHub) only opens files of the mapped project.
-- **Preferences written to `config.local.json`**: only tabs, editor, project path, JetBrains launcher and guide can be changed from the page, and every changed path is checked on the server (project: absolute path of a git repository; launcher: executable inside `…/Applications/<IDE>.app/Contents/MacOS/`; guide: `.html` file). A compromised page can therefore neither launch an arbitrary program nor have a non-HTML file served.
+- **Openings controlled on the server**: a link is a normal link, opened by the browser. With `ui.links: "chrome"`, the server launches Chrome, and only for GitHub, the configured Jira site, Sentry, the AWS console, npm, Teams, Outlook, the Microsoft sign-in page, Slack, dynamic environments (`deploy.envUrl`), quick links from the config (exact site) and documentation links read from the npm registry. The editor (JetBrains, VS Code, Cursor, GitHub) only opens files of the mapped project.
+- **Preferences written to `config.local.json`**: only tabs, editor, links browser, project path, JetBrains launcher and guide can be changed from the page, and every changed path is checked on the server (project: absolute path of a git repository; launcher: executable inside `…/Applications/<IDE>.app/Contents/MacOS/`; guide: `.html` file). A compromised page can therefore neither launch an arbitrary program nor have a non-HTML file served.
 - **Commands run**: only those planned by the code or the config (`aws.reconnect`); the browser never sends a command. `git fetch` never asks for credentials.
 - **Private npm scopes** (declared in the project's `.npmrc`): their name is never sent to the public registry.
 - **Work project code**: the map analysis and code excerpts are computed on demand, **in memory only**. Nothing is written to the N2 repository.

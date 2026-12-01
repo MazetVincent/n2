@@ -55,6 +55,22 @@ describe("sessionToken : le secret de la session", () => {
     expect(sessionGate("/", cookieOf(fresh))).toEqual({ kind: "pass" });
   });
 
+  it("navigation sans cookie lancée par l'utilisateur (Firefox, SameSite=Strict après redirection) : un rechargement, puis la page verrouillée", () => {
+    const token = sessionToken();
+    expect(sessionGate("/carte", null, "none", "document")).toEqual({ kind: "retry" });
+    // un lien posé sur un autre site : refusé sans rechargement (le cookie reste SameSite=Strict)
+    expect(sessionGate("/carte", null, "cross-site", "document")).toEqual({ kind: "deny" });
+    expect(sessionGate("/carte", null, "same-site", "document")).toEqual({ kind: "deny" });
+    // le rechargement part de N2 : sans cookie, pas de boucle ; sans en-tête Sec-Fetch-Site non plus
+    expect(sessionGate("/carte", null, "same-origin", "document")).toEqual({ kind: "deny" });
+    expect(sessionGate("/carte", null, null, "document")).toEqual({ kind: "deny" });
+    // ressources et fonctions serveur venues d'ailleurs : refusées
+    expect(sessionGate("/_serverFn/x", null, "cross-site", "empty")).toEqual({ kind: "deny" });
+    expect(sessionGate("/carte", cookieOf(token), "cross-site", "document")).toEqual({ kind: "pass" });
+    expect(lockedPage("fr", true)).toContain('<meta http-equiv="refresh" content="0">');
+    expect(lockedPage("fr")).not.toContain("refresh");
+  });
+
   it("relit le fichier s'il est remplacé pendant que N2 tourne", () => {
     sessionToken();
     const other = "B".repeat(43);

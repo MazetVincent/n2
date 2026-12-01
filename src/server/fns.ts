@@ -27,7 +27,7 @@ import { docIndex } from "./sources/docs.ts";
 import { getPrefs, recordSecret, savePrefs } from "./sources/prefs.ts";
 import { changeRemind as runChangeRemind, readRemind } from "./sources/remind.ts";
 import { REMIND_MAX_BYTES, REMIND_TEXT_MAX, type RemindData } from "../features/remind/logic.ts";
-import { CHOOSABLE_TABS, EDITORS, editorName } from "../features/prefs/logic.ts";
+import { CHOOSABLE_TABS, EDITORS, editorName, LINK_TARGETS } from "../features/prefs/logic.ts";
 import { libMentions, searchDocs as findDocs } from "../features/docs/logic.ts";
 import { fetchActivity } from "./sources/activity.ts";
 import { fetchStats } from "./sources/stats.ts";
@@ -252,6 +252,8 @@ export const savePreferences = createServerFn({ method: "POST" })
     z.object({
       tabs: z.array(z.enum(CHOOSABLE_TABS as [string, ...string[]])).max(CHOOSABLE_TABS.length),
       editor: z.enum(EDITORS),
+      // absent d'une page ouverte avant son ajout : la valeur enregistrée est gardée
+      links: z.enum(LINK_TARGETS).optional(),
       jetbrains: path,
       projectPath: path.refine((p) => p.trim().length > 0),
       // lecture du guide : absente d'une page ouverte avant son ajout, elle reste désactivée
@@ -260,7 +262,8 @@ export const savePreferences = createServerFn({ method: "POST" })
   )
   .handler(({ data }) => {
     try {
-      return { ok: true as const, data: savePrefs({ ...data, remindPath: getPrefs().remindPath } as Parameters<typeof savePrefs>[0]) };
+      const saved = getPrefs();
+      return { ok: true as const, data: savePrefs({ ...data, links: data.links ?? saved.links, remindPath: saved.remindPath } as Parameters<typeof savePrefs>[0]) };
     } catch (e) {
       return { ok: false as const, error: e instanceof MessageError ? e.msg : msg("srv_raw", { text: redact(e instanceof Error ? e.message : String(e)) || "?" }) };
     }
@@ -322,8 +325,9 @@ export const openFile = createServerFn({ method: "POST" })
     if (!target) return { ok: false as const, error: msg("srv_file_not_allowed") };
     try {
       const cfg = loadConfig();
-      await openInIde(cfg, target.path, target.line);
-      return { ok: true as const, editor: editorName(cfg.ui?.editor, cfg.codemap?.ide) };
+      // GitHub sans ui.links « chrome » : l'adresse revient à la page, qui l'ouvre dans son navigateur
+      const { url } = await openInIde(cfg, target.path, target.line);
+      return { ok: true as const, editor: editorName(cfg.ui?.editor, cfg.codemap?.ide), url };
     } catch (e) {
       return { ok: false as const, error: e instanceof MessageError ? e.msg : msg("srv_raw", { text: redact(e instanceof Error ? e.message : String(e)) || "?" }) };
     }
