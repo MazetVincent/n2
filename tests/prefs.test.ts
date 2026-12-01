@@ -1,6 +1,6 @@
 // Préférences de N2 : lecture et écriture dans la config, onglets affichés, adresses des éditeurs.
 import { describe, expect, it } from "vitest";
-import { applyPreferences, applySecret, CHOOSABLE_TABS, DEFAULT_JETBRAINS, defaultJetbrains, editorFileUrl, editorName, githubFileUrl, isJetbrainsLauncher, konamiMessage, opensInChrome, readPreferences, readSecret, visibleTabs } from "../src/features/prefs/logic.ts";
+import { applyPreferences, applySecret, changedSections, CHOOSABLE_TABS, DEFAULT_JETBRAINS, defaultJetbrains, editorFileUrl, editorName, githubFileUrl, isJetbrainsLauncher, konamiMessage, opensInChrome, readPreferences, readSecret, visibleTabs } from "../src/features/prefs/logic.ts";
 
 const raw = {
   github: { repos: ["org/depot"] },
@@ -154,5 +154,16 @@ describe("préférences", () => {
     expect(githubFileUrl("org/depot", "feat/x", "apps/web/a b#.ts", 12)).toBe("https://github.com/org/depot/blob/feat/x/apps/web/a%20b%23.ts#L12");
     expect(githubFileUrl("org/depot", "master", "README.md", 1)).toBe("https://github.com/org/depot/blob/master/README.md");
     expect(editorFileUrl("vscode", "/Users/moi/Projet/a b.ts", 3)).toBe("vscode://file/Users/moi/Projet/a%20b.ts:3");
+  });
+
+  it("signale les rubriques modifiées, sans tenir compte de l'ordre des onglets ni du secret", () => {
+    const saved = readPreferences(raw);
+    expect(changedSections(saved, { ...saved })).toEqual(new Set());
+    expect(changedSections(saved, { ...saved, tabs: [...saved.tabs].reverse() })).toEqual(new Set());
+    expect(changedSections(saved, { ...saved, secret: { ...saved.secret, unlocked: true } })).toEqual(new Set());
+    expect(changedSections(saved, { ...saved, links: "chrome" })).toEqual(new Set(["general"]));
+    expect(changedSections(saved, { ...saved, tabs: saved.tabs.slice(1) })).toEqual(new Set(["onglets"]));
+    expect(changedSections(saved, { ...saved, guide: { ...saved.guide, terms: !saved.guide.terms } })).toEqual(new Set(["code"]));
+    expect(changedSections(saved, { ...saved, editor: "vscode", links: "chrome" })).toEqual(new Set(["code", "general"]));
   });
 });

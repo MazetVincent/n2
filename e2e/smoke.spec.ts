@@ -118,7 +118,7 @@ test("Apparence : « Toujours la nuit » et un thème s'appliquent tout de suite
   const errors = watchErrors(page);
   // macOS (émulé) en clair : en Automatique, N2 est en clair
   await page.emulateMedia({ colorScheme: "light" });
-  await unlock(page, "/dashboard?fenetre=preferences");
+  await unlock(page, "/dashboard?fenetre=preferences&rubrique=apparence");
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-scheme", "light");
   await page.getByRole("dialog").getByText(/^(Toujours la nuit|Always night)$/).click();
