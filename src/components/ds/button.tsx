@@ -7,7 +7,7 @@
 // `className` sert aux ajouts (marges, taille de texte). Pour REMPLACER une propriété de la recette, fusionner les styles :
 //   className={css(button.raw({ variant: "link" }), { textDecoration: "underline" })}
 // (avec cx, deux classes Panda sur la même propriété : l'ordre de la feuille décide, pas l'ordre des classes)
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { css, cva, cx, type RecipeVariantProps } from "styled-system/css";
 import { Icon } from "./icon";
 import { selected, selectedHover } from "./toggle-chip";
@@ -82,7 +82,8 @@ export const button = cva({
 
 export type ButtonVariants = NonNullable<RecipeVariantProps<typeof button>>;
 
-type Props = ButtonVariants & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { type?: "button" | "submit"; children: ReactNode };
+// ref : passé tel quel au <button> (React 19 : une prop comme une autre)
+type Props = ButtonVariants & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { type?: "button" | "submit"; children: ReactNode; ref?: Ref<HTMLButtonElement> };
 
 export function Button({ variant, size, className, type = "button", ...rest }: Props) {
   return <button type={type} className={cx(button({ variant, size }), className)} {...rest} />;

@@ -1,9 +1,11 @@
 // Préférences (icône boulon, à droite de la cloche), en rubriques (menu à gauche, en haut sur un écran étroit) :
 //   Général : langue, où s'ouvrent les liens, diagnostic ; Apparence : thèmes ; Onglets : onglets affichés ;
-//   Projet et code : chemin du projet, éditeur, guide (fichier et lecture), fichier de « Remind me » (affiché seulement).
+//   Projet et code : chemin du projet, éditeur, guide (fichier et lecture), fichier de « Remind me » (affiché seulement) ;
+//   À propos : N2 et son auteur (About.tsx).
 // La langue et le thème sont des cookies du navigateur (la langue recharge la page, le thème s'applique tout de suite,
 // sans « Enregistrer ») ; le reste est écrit dans config.local.json par le serveur, qui vérifie les chemins avant
-// d'enregistrer. Une rubrique modifiée porte un point dans le menu ; fermer avec des modifications demande confirmation.
+// d'enregistrer. Une rubrique modifiée porte un point dans le menu ; fermer avec des modifications (Échap, croix, clic à
+// côté, « Annuler », lien du diagnostic) demande confirmation.
 import { Dialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import { Tabs } from "@ark-ui/react/tabs";
@@ -22,6 +24,7 @@ import type { Message } from "~/server/types";
 import { useGuideTouched } from "~/features/secret/Konami";
 import { DAY_THEMES, type DayTheme, NIGHT_THEMES, type NightTheme, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
 import { getTheme, setTheme } from "~/features/theme/theme";
+import { About } from "./About";
 import { CHOOSABLE_TABS, changedSections, EDITOR_LABEL, EDITORS, HOME_TAB, LINK_TARGETS, type LinkTarget, PREF_SECTIONS, type PrefSection, type Preferences, TAB_GROUPS, type TabPath } from "./logic";
 
 const TAB_LABEL: Record<string, () => string> = {
@@ -42,6 +45,7 @@ const SECTION: Record<PrefSection, { label: () => string; icon: IconName }> = {
   apparence: { label: m.prefs_section_appearance, icon: "palette" },
   onglets: { label: m.prefs_section_tabs, icon: "tabs" },
   code: { label: m.prefs_section_code, icon: "code" },
+  "a-propos": { label: m.prefs_section_about, icon: "info" },
 };
 
 // La fenêtre est ouverte par l'adresse (?fenetre=preferences&rubrique=…, route racine) : elle reste ouverte, sur la même
@@ -123,6 +127,7 @@ function PreferencesDialog({ open, onClose, section, onSection }: { open: boolea
               onDirty={onDirty}
               confirming={confirming}
               onKeepEditing={() => setConfirming(false)}
+              onRequestClose={requestClose}
               onDone={close}
             />
           </Dialog.Content>
@@ -140,6 +145,7 @@ function Body({
   onDirty,
   confirming,
   onKeepEditing,
+  onRequestClose,
   onDone,
 }: {
   section: PrefSection;
@@ -148,6 +154,8 @@ function Body({
   /** fermeture demandée avec des modifications : le pied de la fenêtre demande quoi en faire */
   confirming: boolean;
   onKeepEditing: () => void;
+  /** fermer comme Échap ou la croix : demande confirmation s'il reste des modifications */
+  onRequestClose: () => void;
   /** ferme la fenêtre sans rien demander */
   onDone: () => void;
 }) {
@@ -173,6 +181,8 @@ function Body({
   useEffect(() => () => onDirty(false), [onDirty]);
   // écran étroit : le menu défile en largeur, la rubrique ouverte (rechargement, lien) y reste visible
   const list = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const narrow = useNarrow();
   const ready = draft !== undefined;
   useEffect(() => {
     if (ready) list.current?.querySelector(`[data-value="${section}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -222,7 +232,16 @@ function Body({
         </Field>
 
         <Field title={m.prefs_diagnostic()} hint={m.prefs_diagnostic_hint()}>
-          <Link to="/sources" onClick={onDone} className={css({ fontSize: "md", color: "info", alignSelf: "flex-start" })}>
+          <Link
+            to="/sources"
+            onClick={(e) => {
+              // des modifications : on reste, le pied demande quoi en faire (rien n'est perdu sans le dire)
+              if (dirty) {
+                e.preventDefault();
+                onRequestClose();
+              } else onDone();
+            }}
+            className={css({ fontSize: "md", color: "info", alignSelf: "flex-start" })}>
             {m.prefs_source_status()} →
           </Link>
         </Field>
@@ -267,12 +286,12 @@ function Body({
     code: (
       <>
         <Field title={m.prefs_project()} hint={m.prefs_project_hint()}>
-          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} check="project" />
+          <PathInput label={m.prefs_project()} value={draft.projectPath} onChange={(projectPath) => set({ projectPath })} check="project" saved={saved?.projectPath} />
         </Field>
 
         <Field title={m.prefs_editor()} hint={draft.editor === "github" ? m.prefs_github_hint() : undefined}>
           <Segmented label={m.prefs_editor()} value={draft.editor} onChange={(editor) => set({ editor })} items={EDITORS.map((e) => ({ value: e, label: EDITOR_LABEL[e] }))} />
-          {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} check="jetbrains" />}
+          {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} check="jetbrains" saved={saved?.jetbrains} />}
         </Field>
 
         {/* l'option du guide n'existe qu'une fois le secret débloqué (src/features/secret/Konami.tsx) */}
@@ -292,7 +311,7 @@ function Body({
             />
             {draft.guide.enabled && (
               <>
-                <PathInput label={m.prefs_guide_path()} value={draft.guide.path} onChange={(path) => set({ guide: { ...draft.guide, path } })} check="guide" />
+                <PathInput label={m.prefs_guide_path()} value={draft.guide.path} onChange={(path) => set({ guide: { ...draft.guide, path } })} check="guide" saved={saved?.guide.path} />
                 {/* réglages transmis au guide à son chargement (src/features/guide/embed.ts) */}
                 <div role="group" aria-labelledby={readingId} className={css({ display: "flex", flexDirection: "column", gap: "2", mt: "1" })}>
                   <span id={readingId} className={css({ fontSize: "sm", color: "muted" })}>
@@ -317,6 +336,8 @@ function Body({
         </Field>
       </>
     ),
+
+    "a-propos": <About />,
   };
 
   return (
@@ -332,7 +353,9 @@ function Body({
       <Tabs.Root
         value={section}
         onValueChange={(e) => onSection(e.value as PrefSection)}
-        orientation="vertical"
+        orientation={narrow ? "horizontal" : "vertical"}
+        // une rubrique n'est montée qu'à sa première ouverture (photo de l'auteur, vérification des chemins)
+        lazyMount
         className={css({ flex: 1, minH: 0, display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", smDown: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "auto minmax(0, 1fr)" } })}
       >
         <Tabs.List
@@ -384,7 +407,15 @@ function Body({
         <div className={css({ display: "flex", gap: "2", ml: "auto" })}>
           {confirming ? (
             <>
-              <Button size="sm" onClick={onKeepEditing} autoFocus>
+              <Button
+                size="sm"
+                onClick={() => {
+                  onKeepEditing();
+                  // le bouton disparaît : le focus va sur « Enregistrer » plutôt que de retomber sur la page
+                  requestAnimationFrame(() => saveButton.current?.focus());
+                }}
+                autoFocus
+              >
                 {m.prefs_keep_editing()}
               </Button>
               <Button size="sm" onClick={onDone}>
@@ -392,11 +423,11 @@ function Body({
               </Button>
             </>
           ) : (
-            <Button size="sm" onClick={onDone}>
+            <Button size="sm" onClick={onRequestClose}>
               {m.prefs_cancel()}
             </Button>
           )}
-          <Button size="sm" variant="solid" type="submit" disabled={!dirty || save.isPending}>
+          <Button ref={saveButton} size="sm" variant="solid" type="submit" disabled={!dirty || save.isPending}>
             {m.prefs_save()}
           </Button>
         </div>
@@ -602,14 +633,28 @@ function SettingSwitch({ title, hint, checked, onChange }: { title: string; hint
   );
 }
 
+/** Écran étroit (point de rupture `sm` de Panda) : le menu des rubriques passe en haut, à l'horizontale */
+const NARROW = "(max-width: 639.98px)";
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const q = window.matchMedia(NARROW);
+    const on = () => setNarrow(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 type PathKind = Parameters<typeof checkPrefPath>[0]["data"]["kind"];
 const PATH_OK: Record<PathKind, () => string> = { project: m.prefs_path_ok_project, jetbrains: m.prefs_path_ok_jetbrains, guide: m.prefs_path_ok_guide };
 
 /**
  * Champ d'un chemin. Avec `check`, le serveur le vérifie pendant la saisie (400 ms après la dernière touche, mêmes
- * règles qu'à l'enregistrement) : ✓ s'il convient, sinon la raison, sous le champ.
+ * règles qu'à l'enregistrement) : ✓ s'il convient, sinon la raison, sous le champ. Un chemin déjà enregistré (`saved`)
+ * qui ne convient plus est signalé en orange, sans marquer le champ invalide : l'enregistrement ne le revérifie pas.
  */
-function PathInput({ label, value, onChange, check }: { label: string; value: string; onChange: (v: string) => void; check?: PathKind }) {
+function PathInput({ label, value, onChange, check, saved }: { label: string; value: string; onChange: (v: string) => void; check?: PathKind; saved?: string }) {
   const statusId = useId();
   const [settled, setSettled] = useState(value);
   useEffect(() => {
@@ -627,6 +672,7 @@ function PathInput({ label, value, onChange, check }: { label: string; value: st
   const active = Boolean(check && value.trim());
   const waiting = active && (value !== settled || q.isFetching);
   const result = active && !waiting ? q.data : undefined;
+  const invalid = Boolean(result && !result.ok && value.trim() !== saved?.trim());
   const status = waiting ? (
     <span className={css({ color: "muted" })}>{m.prefs_path_checking()}</span>
   ) : result?.ok && result.checked ? (
@@ -635,7 +681,7 @@ function PathInput({ label, value, onChange, check }: { label: string; value: st
       {check && PATH_OK[check]()}
     </span>
   ) : result && !result.ok ? (
-    <span className={css({ color: "bad", display: "inline-flex", alignItems: "flex-start", gap: "1" })}>
+    <span className={invalid ? css({ color: "bad", display: "inline-flex", alignItems: "flex-start", gap: "1" }) : css({ color: "warn", display: "inline-flex", alignItems: "flex-start", gap: "1" })}>
       <Icon name="close" size={12} className={css({ mt: "0.5" })} />
       {msg(result.error)}
     </span>
@@ -649,7 +695,7 @@ function PathInput({ label, value, onChange, check }: { label: string; value: st
           onChange={(e) => onChange(e.target.value)}
           spellCheck={false}
           autoComplete="off"
-          aria-invalid={result && !result.ok ? true : undefined}
+          aria-invalid={invalid || undefined}
           aria-describedby={check ? statusId : undefined}
           className={css(input.raw(), { fontFamily: "mono", fontSize: "sm", _invalid: { borderColor: "bad" } })}
         />

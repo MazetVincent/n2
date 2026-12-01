@@ -146,3 +146,19 @@ test("Apparence : « Toujours la nuit » et un thème s'appliquent tout de suite
   await expect(logo).toHaveCSS("animation-name", "none");
   expect(errors).toEqual([]);
 });
+
+test("Préférences → À propos : version, auteur et ses liens", async ({ page }) => {
+  const errors = watchErrors(page);
+  // la photo vient de github.com : pas de réseau dans les tests, les initiales la remplacent
+  await page.route("https://github.com/**", (route) => route.abort());
+  await unlock(page, "/dashboard?fenetre=preferences&rubrique=a-propos");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("tab", { name: /^(À propos|About)$/ })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByText(/^(Version|Version) \d+\.\d+\.\d+/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/MazetVincent");
+  await expect(dialog.getByRole("link", { name: "vincent.mazet.dev@gmail.com" })).toHaveAttribute("href", "mailto:vincent.mazet.dev@gmail.com");
+  await expect(dialog.getByRole("img", { name: "Vincent Mazet" })).toBeVisible();
+  // la photo refusée laisse une erreur de chargement (ressource externe), rien d'autre
+  expect(errors.filter((e) => !/github\.com|Failed to load resource/.test(e))).toEqual([]);
+});
+

@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import pandacss from "@pandacss/dev/postcss";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -107,7 +109,18 @@ function sessionGuard(): Plugin {
  */
 const watch = { ignored: ["**/.claude/**"] };
 
+/** Version de N2 (package.json) et commit compilé, affichés dans Préférences → À propos (__N2_VERSION__, __N2_COMMIT__) */
+const version = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
+function commit(): string {
+  try {
+    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
+
 export default defineConfig({
+  define: { __N2_VERSION__: JSON.stringify(version), __N2_COMMIT__: JSON.stringify(commit()) },
   server: { ...server, fs: { deny }, watch },
   preview: server,
   optimizeDeps,
