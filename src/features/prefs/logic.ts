@@ -40,7 +40,7 @@ export const opensInChrome = (target: LinkTarget, e: { button: number; metaKey: 
  * Rubriques de la fenêtre Préférences, dans l'ordre du menu (?rubrique=… dans l'adresse, route racine).
  * La langue et le thème (cookies) s'appliquent tout de suite ; le reste attend « Enregistrer ».
  */
-export const PREF_SECTIONS = ["general", "apparence", "onglets", "code"] as const;
+export const PREF_SECTIONS = ["general", "apparence", "onglets", "code", "a-propos"] as const;
 export type PrefSection = (typeof PREF_SECTIONS)[number];
 
 /**

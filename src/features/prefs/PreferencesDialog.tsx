@@ -1,6 +1,7 @@
 // Préférences (icône boulon, à droite de la cloche), en rubriques (menu à gauche, en haut sur un écran étroit) :
 //   Général : langue, où s'ouvrent les liens, diagnostic ; Apparence : thèmes ; Onglets : onglets affichés ;
-//   Projet et code : chemin du projet, éditeur, guide (fichier et lecture), fichier de « Remind me » (affiché seulement).
+//   Projet et code : chemin du projet, éditeur, guide (fichier et lecture), fichier de « Remind me » (affiché seulement) ;
+//   À propos : N2 et son auteur (About.tsx).
 // La langue et le thème sont des cookies du navigateur (la langue recharge la page, le thème s'applique tout de suite,
 // sans « Enregistrer ») ; le reste est écrit dans config.local.json par le serveur, qui vérifie les chemins avant
 // d'enregistrer. Une rubrique modifiée porte un point dans le menu ; fermer avec des modifications demande confirmation.
@@ -22,6 +23,7 @@ import type { Message } from "~/server/types";
 import { useGuideTouched } from "~/features/secret/Konami";
 import { DAY_THEMES, type DayTheme, NIGHT_THEMES, type NightTheme, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
 import { getTheme, setTheme } from "~/features/theme/theme";
+import { About } from "./About";
 import { CHOOSABLE_TABS, changedSections, EDITOR_LABEL, EDITORS, HOME_TAB, LINK_TARGETS, type LinkTarget, PREF_SECTIONS, type PrefSection, type Preferences, TAB_GROUPS, type TabPath } from "./logic";
 
 const TAB_LABEL: Record<string, () => string> = {
@@ -42,6 +44,7 @@ const SECTION: Record<PrefSection, { label: () => string; icon: IconName }> = {
   apparence: { label: m.prefs_section_appearance, icon: "palette" },
   onglets: { label: m.prefs_section_tabs, icon: "tabs" },
   code: { label: m.prefs_section_code, icon: "code" },
+  "a-propos": { label: m.prefs_section_about, icon: "info" },
 };
 
 // La fenêtre est ouverte par l'adresse (?fenetre=preferences&rubrique=…, route racine) : elle reste ouverte, sur la même
@@ -317,6 +320,8 @@ function Body({
         </Field>
       </>
     ),
+
+    "a-propos": <About />,
   };
 
   return (
@@ -333,6 +338,8 @@ function Body({
         value={section}
         onValueChange={(e) => onSection(e.value as PrefSection)}
         orientation="vertical"
+        // une rubrique n'est montée qu'à sa première ouverture (photo de l'auteur, vérification des chemins)
+        lazyMount
         className={css({ flex: 1, minH: 0, display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", smDown: { gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: "auto minmax(0, 1fr)" } })}
       >
         <Tabs.List
