@@ -9,8 +9,9 @@ import { m } from "~/lib/i18n";
 export const AUTHOR = {
   name: "Vincent Mazet",
   github: "MazetVincent",
-  // adresse du profil LinkedIn (https://www.linkedin.com/in/…), à remplir
-  linkedin: "",
+  linkedin: "https://www.linkedin.com/in/vincent-mazet-89378612b",
+  // la description de son profil GitHub (recopiée : rien n'est lu sur GitHub à part la photo)
+  bio: "Just a random frontend",
   email: "vincent.mazet.dev@gmail.com",
 } as const;
 
@@ -89,6 +90,7 @@ export function About() {
             <div>
               <p className={css({ textStyle: "heading", color: "text" })}>{AUTHOR.name}</p>
               <p className={css({ fontSize: "sm", color: "muted" })}>@{AUTHOR.github}</p>
+              <p className={css({ fontSize: "sm", color: "text", fontStyle: "italic", mt: "1" })}>“{AUTHOR.bio}”</p>
             </div>
             <ul className={css({ display: "flex", flexWrap: "wrap", gap: "2", listStyle: "none", p: 0, m: 0, smDown: { justifyContent: "center" } })}>
               {links.map((l) => (
