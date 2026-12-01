@@ -47,7 +47,8 @@ export const cardFrame = css({
     p: "1px",
     pointerEvents: "none",
     bgGradient: "rim",
-    // Pas de -webkit-mask : Firefox le traite comme un alias de `mask`, qui repasse alors en `add` et le liseré couvre toute la carte
+    // Pas de -webkit-mask-composite (xor) : Firefox lit les propriétés -webkit-mask* comme des alias de mask*, et le liseré
+    // couvrait toute la carte. `maskComposite` vient après `mask` (que Panda double d'un -webkit-mask) et le remet à exclude.
     mask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
     maskComposite: "exclude",
   },

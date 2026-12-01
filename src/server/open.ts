@@ -68,24 +68,32 @@ export function isAllowedUrl(cfg: Config, raw: unknown): raw is string {
 //    s'il ne l'est pas, il le démarre (d'où le processus détaché : N2 n'attend pas la fermeture de l'IDE) ;
 //  - VS Code, Cursor : leur adresse vscode://file/… ou cursor://file/…, passée au système (`open`, `xdg-open`, rundll32 sous WSL ;
 //    sous WSL l'adresse vise le dépôt dans WSL : vscode://vscode-remote/wsl+<distribution>/…) ;
-//  - GitHub : le fichier sur github.com, dans Chrome (branche actuelle si elle est poussée, sinon la branche principale).
+//  - GitHub : le fichier sur github.com (branche actuelle si elle est poussée, sinon la branche principale), ouvert dans
+//    Chrome avec ui.links « chrome » ; sinon l'adresse est renvoyée, et la page l'ouvre dans son navigateur.
 // `path` est un chemin absolu déjà vérifié (resolveProjectFile).
 export const DEFAULT_IDE = expandHome(defaultJetbrains(currentPlatform()));
 
-export async function openInIde(cfg: Config, path: string, line: number): Promise<void> {
+export async function openInIde(cfg: Config, path: string, line: number): Promise<{ url?: string }> {
   const editor = cfg.ui?.editor ?? "jetbrains";
   if (editor === "vscode" || editor === "cursor") {
     const wsl = currentPlatform() === "wsl" ? process.env.WSL_DISTRO_NAME : undefined;
     try {
-      return await launch(handlerCommand(currentPlatform(), editorFileUrl(editor, path, line, wsl)));
+      await launch(handlerCommand(currentPlatform(), editorFileUrl(editor, path, line, wsl)));
+      return {};
     } catch {
       throw new MessageError(msg("srv_editor_not_opened"));
     }
   }
-  if (editor === "github") return openInChrome(await githubUrl(cfg, path, line));
+  if (editor === "github") {
+    const url = await githubUrl(cfg, path, line);
+    if (cfg.ui?.links !== "chrome") return { url };
+    await openInChrome(url);
+    return {};
+  }
   const ide = cfg.codemap?.ide ?? DEFAULT_IDE;
   if (!existsSync(ide)) throw new MessageError(msg("srv_ide_not_found", { path: ide }));
   spawn(ide, ["--line", String(line), path], { detached: true, stdio: "ignore" }).unref();
+  return {};
 }
 
 async function githubUrl(cfg: Config, path: string, line: number): Promise<string> {

@@ -42,12 +42,13 @@ export const item = cva({
 // La ligne entière est cliquable grâce à un vrai lien (ou bouton) étendu sous le contenu : adresse au survol, ⌘-clic,
 // clic molette et menu contextuel marchent, et les liens ou boutons du contenu restent des éléments à part (pas imbriqués).
 const hit = css({ position: "absolute", inset: 0, zIndex: 0, borderRadius: "inherit", bg: "transparent", border: "none", p: 0, cursor: "pointer", outline: "none" });
-// le contenu laisse passer les clics vers la zone cliquable, sauf sur ses propres éléments interactifs
+// s'il y a une zone cliquable, le contenu lui laisse passer les clics, sauf sur ses propres éléments interactifs et
+// sur ce qui porte une infobulle (title, graphique) ; sans zone cliquable, le texte reste sélectionnable
 const content = css({
   position: "relative",
   zIndex: 1,
-  pointerEvents: "none",
-  "& :is(a, button, input, select, textarea, label, summary, [role=button], [tabindex])": { pointerEvents: "auto" },
+  "[data-item-hit] ~ &": { pointerEvents: "none" },
+  "& :is(a, button, input, select, textarea, label, summary, [role=button], [tabindex], [title], svg:has(title))": { pointerEvents: "auto" },
 });
 
 /** `href` : lien externe ; `onSelect` : action dans N2 (navigation), prioritaire */

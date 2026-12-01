@@ -16,7 +16,7 @@ export async function openInChrome(url: string) {
     toast(m.lib_opened_chrome());
   } catch {
     // le serveur refuse ou ne répond pas : on ouvre dans le navigateur courant
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 }
 
@@ -35,6 +35,8 @@ export function openLink(url: string, target: LinkTarget) {
 export async function openInIde(file: string, line = 1) {
   try {
     const r = await openFile({ data: { file, line } });
+    // éditeur « GitHub » sans ui.links « chrome » : le serveur renvoie l'adresse, ouverte ici dans un nouvel onglet
+    if (r.ok && r.url) window.open(r.url, "_blank", "noopener,noreferrer");
     toast(r.ok ? m.lib_opened_in({ editor: r.editor }) : m.lib_could_not_open({ error: msg(r.error) }), r.ok ? "success" : "error");
   } catch {
     toast(m.lib_could_not_open_server_unreachable(), "error");
