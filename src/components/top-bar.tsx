@@ -416,6 +416,8 @@ export function useTabShortcuts() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (/input|textarea|select/i.test(t.tagName) || t.isContentEditable) return;
+      // une fenêtre ouverte (Préférences…) garde les chiffres : changer d'onglet la fermerait sans prévenir
+      if (t.closest?.('[role="dialog"]')) return;
       const n = Number(e.key);
       if (n >= 1 && n <= paths.length) navigate({ to: paths[n - 1] });
     };

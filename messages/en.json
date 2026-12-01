@@ -760,7 +760,7 @@
   "prefs_theme_badge_night": "Night",
   "prefs_theme_day_only": "Always day",
   "prefs_theme_gallery": "Themes",
-  "prefs_theme_gallery_hint": "A light theme becomes the day theme, a dark one the night theme. Enseigne has both: its light half for the day, its dark half for the night.",
+  "prefs_theme_gallery_hint": "A light theme becomes the day theme, a dark one the night theme. Neon sign has both: its light half for the day, its dark half for the night.",
   "prefs_theme_hint": "Automatic: the day or night theme, following the light or dark setting of macOS. Applies right away, in this browser.",
   "prefs_theme_night_only": "Always night",
   "prefs_theme_pick_day": "{name}, day theme",
