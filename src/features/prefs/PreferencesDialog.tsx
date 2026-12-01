@@ -11,14 +11,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { css } from "styled-system/css";
+import { token } from "styled-system/tokens";
 import { Button, ErrorBox, H3, Icon, IconButton, type IconName, input, overlay, Segmented, Skeleton, Switch, ToggleChip } from "~/components/ds";
 import { toaster } from "~/lib/actions";
 import { usePreferences } from "~/lib/data";
 import { getLang, m, msg, setLang } from "~/lib/i18n";
 import { savePreferences } from "~/server/fns";
+import { THEME_FONTS, THEME_GRADIENTS, themeColors } from "~/styles/themes";
 import type { Message } from "~/server/types";
 import { useGuideTouched } from "~/features/secret/Konami";
-import { DAY_THEMES, NIGHT_THEMES, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
+import { DAY_THEMES, type DayTheme, NIGHT_THEMES, type NightTheme, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
 import { getTheme, setTheme } from "~/features/theme/theme";
 import { CHOOSABLE_TABS, changedSections, EDITOR_LABEL, EDITORS, HOME_TAB, LINK_TARGETS, type LinkTarget, PREF_SECTIONS, type PrefSection, type Preferences, TAB_GROUPS, type TabPath } from "./logic";
 
@@ -430,7 +432,11 @@ const srOnly = css({ position: "absolute", w: "1px", h: "1px", overflow: "hidden
 
 const THEME_LABEL: Record<ThemeId, () => string> = { enseigne: m.theme_enseigne, classique: m.theme_classique, miami: m.theme_miami, retrowave: m.theme_retrowave, holo: m.theme_holo, aubergine: m.theme_aubergine };
 
-/** Apparence : quand afficher le thème de jour ou de nuit, lesquels, et les clignotements du logo. Appliqué tout de suite (cookie, src/features/theme). */
+/**
+ * Apparence : quand afficher le thème de jour ou de nuit, une galerie de tous les thèmes, et les clignotements du logo.
+ * Appliqué tout de suite (cookie, src/features/theme). Dans la galerie, un thème clair devient le thème de jour, un
+ * sombre le thème de nuit ; Enseigne existe dans les deux : sa moitié claire pour le jour, sa moitié sombre pour la nuit.
+ */
 function ThemeField() {
   const [theme, setChoice] = useState(getTheme);
   const change = (patch: Partial<ThemeChoice>) => {
@@ -438,30 +444,126 @@ function ThemeField() {
     setTheme(next);
     setChoice(next);
   };
-  const row = css({ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "3", rowGap: "1" });
-  const label = css({ fontSize: "sm", color: "muted", minW: "110px" });
+  // Enseigne en premier, puis les clairs et les sombres : deux rangées de trois sur un écran large
+  const others = [...DAY_THEMES, ...NIGHT_THEMES].filter((t) => t !== "enseigne");
   return (
-    <Field title={m.prefs_theme()} hint={m.prefs_theme_hint()}>
-      <Segmented<ThemeMode>
-        label={m.prefs_theme_when()}
-        value={theme.mode}
-        onChange={(mode) => change({ mode })}
-        items={[
-          { value: "auto", label: m.prefs_theme_auto() },
-          { value: "day", label: m.prefs_theme_day_only() },
-          { value: "night", label: m.prefs_theme_night_only() },
-        ]}
-      />
-      <div className={row}>
-        <span className={label}>{m.prefs_theme_day()}</span>
-        <Segmented label={m.prefs_theme_day()} value={theme.day} onChange={(day) => change({ day })} items={DAY_THEMES.map((t) => ({ value: t, label: THEME_LABEL[t]() }))} />
+    <>
+      <Field title={m.prefs_theme_when()} hint={m.prefs_theme_hint()}>
+        <Segmented<ThemeMode>
+          label={m.prefs_theme_when()}
+          value={theme.mode}
+          onChange={(mode) => change({ mode })}
+          items={[
+            { value: "auto", label: m.prefs_theme_auto() },
+            { value: "day", label: m.prefs_theme_day_only() },
+            { value: "night", label: m.prefs_theme_night_only() },
+          ]}
+        />
+      </Field>
+
+      <Field title={m.prefs_theme_gallery()} hint={m.prefs_theme_gallery_hint()}>
+        <div className={css({ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "3", smDown: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } })}>
+          <ThemeTile id="enseigne" choice={theme} onPick={change} />
+          {others.map((t) => (
+            <ThemeTile key={t} id={t} choice={theme} onPick={change} />
+          ))}
+        </div>
+      </Field>
+
+      <Field title={m.prefs_logo()}>
+        <SettingSwitch title={m.prefs_logo_blink()} hint={m.prefs_logo_blink_hint()} checked={theme.logoBlink} onChange={(logoBlink) => change({ logoBlink })} />
+      </Field>
+    </>
+  );
+}
+
+const isDay = (t: ThemeId): t is DayTheme => (DAY_THEMES as readonly string[]).includes(t);
+const isNight = (t: ThemeId): t is NightTheme => (NIGHT_THEMES as readonly string[]).includes(t);
+
+/** Vignette d'un thème : son aperçu (une moitié claire et une sombre pour Enseigne), son nom, et s'il sert le jour ou la nuit */
+function ThemeTile({ id, choice, onPick }: { id: ThemeId; choice: ThemeChoice; onPick: (patch: Partial<ThemeChoice>) => void }) {
+  const day = choice.day === id;
+  const night = choice.night === id;
+  const name = THEME_LABEL[id]();
+  // les moitiés de la vignette : celle du jour (thème clair), celle de la nuit (thème sombre)
+  const halves = [
+    ...(isDay(id) ? [{ scheme: 0 as const, on: day, pick: () => onPick({ day: id }), label: m.prefs_theme_pick_day({ name }) }] : []),
+    ...(isNight(id) ? [{ scheme: 1 as const, on: night, pick: () => onPick({ night: id }), label: m.prefs_theme_pick_night({ name }) }] : []),
+  ];
+  return (
+    <div
+      data-selected={day || night || undefined}
+      className={css({
+        display: "flex",
+        flexDirection: "column",
+        borderRadius: "lg",
+        border: "1px solid token(colors.border)",
+        bg: "surface.alt",
+        overflow: "hidden",
+        transition: "box-shadow 0.15s, border-color 0.15s",
+        _selected: { borderColor: "accent", boxShadow: "neonFrame" },
+      })}
+    >
+      <div className={css({ display: "flex" })}>
+        {halves.map((h) => (
+          <button
+            key={h.scheme}
+            type="button"
+            aria-pressed={h.on}
+            aria-label={h.label}
+            title={h.label}
+            onClick={h.pick}
+            className={css({ flex: 1, minW: 0, p: 0, border: "none", bg: "transparent", cursor: "pointer", _focusVisible: { outline: "2px solid token(colors.accent)", outlineOffset: "-2px" } })}
+          >
+            <ThemePreview theme={id} scheme={h.scheme} />
+          </button>
+        ))}
       </div>
-      <div className={row}>
-        <span className={label}>{m.prefs_theme_night()}</span>
-        <Segmented label={m.prefs_theme_night()} value={theme.night} onChange={(night) => change({ night })} items={NIGHT_THEMES.map((t) => ({ value: t, label: THEME_LABEL[t]() }))} />
+      <div className={css({ display: "flex", alignItems: "center", gap: "1.5", flexWrap: "wrap", px: "2.5", py: "1.5", borderTop: "1px solid token(colors.border)" })}>
+        <span className={css({ fontSize: "sm", fontWeight: "semibold", color: day || night ? "text" : "muted", mr: "auto" })}>{name}</span>
+        {day && <ThemeBadge icon="sun" label={m.prefs_theme_badge_day()} />}
+        {night && <ThemeBadge icon="moon" label={m.prefs_theme_badge_night()} />}
       </div>
-      <SettingSwitch title={m.prefs_logo_blink()} hint={m.prefs_logo_blink_hint()} checked={theme.logoBlink} onChange={(logoBlink) => change({ logoBlink })} />
-    </Field>
+    </div>
+  );
+}
+
+const ThemeBadge = ({ icon, label }: { icon: IconName; label: string }) => (
+  <span className={css({ display: "inline-flex", alignItems: "center", gap: "1", px: "1.5", borderRadius: "full", bg: "accent.soft", color: "text", fontSize: "xs", fontWeight: "semibold" })}>
+    <Icon name={icon} size={11} />
+    {label}
+  </span>
+);
+
+/** Police des titres d'un thème (jeton fonts.*), pour le « Aa » de son aperçu */
+const headingFont = (t: ThemeId) => token.var((t === "enseigne" ? "fonts.sign" : THEME_FONTS[t].heading.slice(1, -1)) as Parameters<typeof token.var>[0]);
+
+/** Aperçu d'un thème : ses couleurs (src/styles/themes.ts) sur une barre et une carte miniatures ; décoratif (le nom est sur le bouton) */
+function ThemePreview({ theme, scheme }: { theme: ThemeId; scheme: 0 | 1 }) {
+  const c = themeColors(theme, scheme);
+  const ink = theme === "enseigne" ? undefined : THEME_GRADIENTS[theme].headingInk;
+  return (
+    <span aria-hidden style={{ background: c.bg }} className={css({ display: "flex", flexDirection: "column", h: "84px", textAlign: "left" })}>
+      <span style={{ background: c.surface, borderBottom: `1px solid ${c.border}` }} className={css({ display: "flex", alignItems: "center", gap: "1", h: "14px", px: "1.5" })}>
+        <span style={{ background: c.accent }} className={css({ w: "10px", h: "4px", borderRadius: "full" })} />
+        <span style={{ background: c.muted }} className={css({ w: "8px", h: "4px", borderRadius: "full", opacity: 0.5 })} />
+        <span style={{ background: c.muted }} className={css({ w: "8px", h: "4px", borderRadius: "full", opacity: 0.5 })} />
+      </span>
+      <span style={{ background: c.surface, border: `1px solid ${c.border}` }} className={css({ display: "flex", flexDirection: "column", gap: "1", m: "2", p: "1.5", borderRadius: "md", flex: 1 })}>
+        <span
+          style={{ fontFamily: headingFont(theme), color: c.text, ...(ink ? { backgroundImage: ink, backgroundClip: "text", WebkitBackgroundClip: "text", color: "transparent" } : {}) }}
+          className={css({ fontSize: "sm", lineHeight: "1", alignSelf: "flex-start" })}
+        >
+          Aa
+        </span>
+        <span style={{ background: c.muted }} className={css({ h: "3px", w: "80%", borderRadius: "full", opacity: 0.45 })} />
+        <span className={css({ display: "flex", alignItems: "center", gap: "1", mt: "auto" })}>
+          <span style={{ background: c.accent }} className={css({ h: "7px", w: "22px", borderRadius: "full" })} />
+          <span style={{ background: c.ok }} className={css({ h: "5px", w: "5px", borderRadius: "full" })} />
+          <span style={{ background: c.info }} className={css({ h: "5px", w: "5px", borderRadius: "full" })} />
+        </span>
+      </span>
+    </span>
   );
 }
 

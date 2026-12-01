@@ -478,7 +478,7 @@ claude mcp add n2 -- bun /chemin/vers/n2/scripts/mcp.ts
 
 Pour Codex : la même commande dans la section `mcp_servers` de `~/.codex/config.toml`. Ce que l'agent reçoit vient de tes outils pro (PR, alarmes, erreurs) : branche-le seulement sur un agent à qui tu confies déjà ce projet.
 
-**Apparence** (Préférences) : un thème de jour (**Enseigne**, **Classique**, **Miami**) et un thème de nuit (**Enseigne**, **Retrowave**, **Holo**, **Aubergine douce**), affichés selon le réglage clair ou sombre du système, ou toujours l'un des deux. Gardé dans un cookie, propre à chaque navigateur, et appliqué avant le premier affichage (pas de flash). L'enseigne N2 au néon bat de temps en temps et appelle à l'aide en morse ; ses clignotements se coupent au même endroit.
+**Apparence** (Préférences) : une galerie des thèmes, chacun avec son aperçu ; un thème clair (**Classique**, **Miami**) devient le thème de jour, un sombre (**Retrowave**, **Holo**, **Aubergine douce**) celui de nuit, et **Enseigne** a les deux (sa moitié claire pour le jour, sa moitié sombre pour la nuit). Ils sont affichés selon le réglage clair ou sombre du système, ou toujours l'un des deux. Gardé dans un cookie, propre à chaque navigateur, et appliqué avant le premier affichage (pas de flash). L'enseigne N2 au néon bat de temps en temps et appelle à l'aide en morse ; ses clignotements se coupent au même endroit.
 
 **Raccourcis** : touches **1 à 9** pour les onglets, **⌘K** pour la recherche. Le bouton de rafraîchissement recharge toutes les données et affiche l'heure de la dernière mise à jour.
 

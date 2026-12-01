@@ -129,7 +129,7 @@ test("Apparence : « Toujours la nuit » et un thème s'appliquent tout de suite
   await expect(html).toHaveAttribute("data-mode", "night");
   await expect(html).toHaveAttribute("data-scheme", "dark");
   // un autre thème de nuit : ses couleurs remplacent celles d'Enseigne, sans recharger
-  await page.getByRole("dialog").getByText(/^(Aubergine douce|Soft aubergine)$/).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Aubergine douce, thème de nuit|Soft aubergine, night theme)$/ }).click();
   await expect(html).toHaveAttribute("data-theme", "aubergine");
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(26, 16, 32)");
   // Automatique : suit de nouveau macOS, y compris quand il change
