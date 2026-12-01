@@ -156,6 +156,8 @@ test("Préférences → À propos : version, auteur et ses liens", async ({ page
   await expect(dialog.getByRole("tab", { name: /^(À propos|About)$/ })).toHaveAttribute("aria-selected", "true");
   await expect(dialog.getByText(/^(Version|Version) \d+\.\d+\.\d+/)).toBeVisible();
   await expect(dialog.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/MazetVincent");
+  await expect(dialog.getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", "https://www.linkedin.com/in/vincent-mazet-89378612b");
+  await expect(dialog.getByText("Just a random frontend")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "vincent.mazet.dev@gmail.com" })).toHaveAttribute("href", "mailto:vincent.mazet.dev@gmail.com");
   await expect(dialog.getByRole("img", { name: "Vincent Mazet" })).toBeVisible();
   // la photo refusée laisse une erreur de chargement (ressource externe), rien d'autre
