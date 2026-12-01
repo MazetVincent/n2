@@ -111,7 +111,7 @@ function MessageRow({ m: message, title, where, extra, compact }: { m: SlackMess
   return (
     <Item href={message.url} tone={message.unread ? "accent" : undefined}>
       <div className={css({ display: "flex", alignItems: "baseline", gap: "2", fontSize: "md", minW: 0 })}>
-        <span className={cx(css({ fontWeight: message.unread ? "bold" : "550", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }))}>{title}</span>
+        <span className={cx(css({ fontWeight: message.unread ? "bold" : "semibold", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }))}>{title}</span>
         {where && <span className={css({ color: "muted", fontSize: "sm", whiteSpace: "nowrap" })}>{where}</span>}
         <span className={css({ ml: "auto", color: "muted", fontSize: "sm", whiteSpace: "nowrap" })}>{ago(iso(message.ts))}</span>
       </div>

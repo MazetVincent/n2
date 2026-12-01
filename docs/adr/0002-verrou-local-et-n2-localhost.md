@@ -12,4 +12,6 @@ N2 n'écoute que sur `127.0.0.1` et refuse tout autre nom d'hôte que `n2.localh
 
 ## Conséquences
 
+Firefox n'envoie pas le cookie `SameSite=Strict` après la redirection d'un favori sur `127.0.0.1` vers `n2.localhost` (ni après celle du code de connexion), et marque ces navigations `Sec-Fetch-Site: none`. Une navigation sans cookie marquée `none` reçoit donc la page verrouillée avec un rechargement immédiat, qui part de `n2.localhost` et porte le cookie (décembre 2026). Un lien posé sur un autre site arrive en `cross-site` : il reste verrouillé, sans rechargement, pour que le cookie garde l'effet de `SameSite=Strict`.
+
 `bun run check:server` vérifie ces protections sur le serveur lancé (développement et production). Un programme lancé par l'utilisateur peut toujours lire le jeton : aucun outil local ne protège de ce cas.

@@ -43,6 +43,13 @@ expect "client Vite sans cookie de session" 401 "$(code "$B/@vite/client")"
 expect "mauvais cookie de session" 401 "$(code -H 'Cookie: n2-session=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' "$B/dashboard")"
 expect "jeton permanent passé dans l'URL" 401 "$(printf 'url = "%s/?login=%s"\n' "$B" "$TOKEN" | curl -K - -s -o /dev/null -w '%{http_code}')"
 expect "code de connexion inventé" 401 "$(code "$B/?login=invente")"
+# Navigation sans cookie : rechargée une fois si l'utilisateur l'a lancée (favori, adresse tapée : correctif Firefox),
+# jamais pour un lien venu d'un autre site (le cookie reste SameSite=Strict). Adressée à $NAME : 127.0.0.1 redirigerait.
+refreshes() { # en-tête Sec-Fetch-Site → « oui » si la page verrouillée se recharge
+  if curl -s -H "Host: $NAME:$PORT" -H 'Sec-Fetch-Dest: document' -H "Sec-Fetch-Site: $1" "$B/dashboard" | grep -q 'http-equiv="refresh"'; then echo oui; else echo non; fi
+}
+expect "page verrouillée rechargée une fois pour un favori (Sec-Fetch-Site: none)" oui "$(refreshes none)"
+expect "page verrouillée sans rechargement pour un lien d'un autre site" non "$(refreshes cross-site)"
 # WebSocket du rechargement à chaud, sans cookie ni Origin (comme un programme local)
 WSKEY=$(head -c 16 /dev/urandom | base64) # clé de poignée de main WebSocket (aléatoire, sans valeur secrète)
 WS="-H Connection:Upgrade -H Upgrade:websocket -H Sec-WebSocket-Version:13 -H Sec-WebSocket-Key:$WSKEY -H Sec-WebSocket-Protocol:vite-hmr"
