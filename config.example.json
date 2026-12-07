@@ -50,7 +50,7 @@
     "path": "~/Documents/guide.html",
     "name": "Guide Monprojet",
     "links": { "deploy": [], "observability": [], "prs": [] },
-    "enabled": true
+    "enabled": false
   },
   "remind": {
     "path": "~/.config/n2/remind.md"

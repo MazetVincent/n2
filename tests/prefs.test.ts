@@ -134,7 +134,7 @@ describe("préférences", () => {
     expect(editorFileUrl("vscode", "/Users/moi/Projet/a b.ts", 3)).toBe("vscode://file/Users/moi/Projet/a%20b.ts:3");
   });
 
-  it("signale les rubriques modifiées, sans tenir compte de l'ordre des onglets ", () => {
+  it("signale les rubriques modifiées, sans tenir compte de l'ordre des onglets", () => {
     const saved = readPreferences(raw);
     expect(changedSections(saved, { ...saved })).toEqual(new Set());
     expect(changedSections(saved, { ...saved, tabs: [...saved.tabs].reverse() })).toEqual(new Set());
