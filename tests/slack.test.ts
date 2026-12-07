@@ -77,8 +77,10 @@ describe("fetchSlack : lecture complète (fausse API)", () => {
             ],
           },
         });
+      case "users.conversations":
+        return r({ channels: [{ id: "C2", name: "releases" }] });
       case "conversations.list":
-        return r({ channels: [{ id: "C1", name: "dev-front" }, { id: "C2", name: "releases" }] });
+        return r({ channels: [{ id: "C1", name: "dev-front" }, { id: "C2", name: "releases" }, { id: "C3", name: "autre" }] });
       case "conversations.history":
         return r({
           messages: [
@@ -99,7 +101,7 @@ describe("fetchSlack : lecture complète (fausse API)", () => {
   };
 
   it("assemble mentions, messages directs et salons", async () => {
-    const cfg = { ...makeConfig("/tmp"), slack: { channels: ["#releases", "inconnu"], messages: 3 } };
+    const cfg = { ...makeConfig("/tmp"), slack: { channels: ["#releases", "inconnu", "C3"], messages: 3 } };
     const d = await fetchSlack(cfg, now, fake);
 
     expect(d.team).toBe("Démo");
@@ -115,6 +117,9 @@ describe("fetchSlack : lecture complète (fausse API)", () => {
 
     // salons : messages techniques masqués, non-lus après mon curseur de lecture, sauf les miens
     expect(d.missing).toEqual(["inconnu"]);
+    // salons cherchés parmi les miens d'abord ; tout l'espace seulement pour ceux qui n'y sont pas (par nom ou identifiant)
+    expect(calls.indexOf("users.conversations")).toBeLessThan(calls.indexOf("conversations.list"));
+    expect(d.channels.map((c) => c.name)).toEqual(["releases", "autre"]);
     const rel = d.channels[0];
     expect(rel).toMatchObject({ id: "C2", name: "releases", url: "https://demo.slack.com/archives/C2", unread: 1 });
     expect(rel.messages.map((m) => [m.author, m.text, m.unread, m.mine, m.replies])).toEqual([

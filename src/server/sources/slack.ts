@@ -112,7 +112,9 @@ export const mpimName = (name: string, me: string) =>
 
 // ---------- Noms (gardés en mémoire pendant la vie du serveur) ----------
 const userNames = new Map<string, string>();
-let channelList: { at: number; byName: Map<string, { id: string; name: string }> } | null = null;
+type ChannelRef = { id: string; name: string };
+type ChannelSource = "users.conversations" | "conversations.list";
+const channelLists = new Map<ChannelSource, { at: number; byName: Map<string, ChannelRef> }>();
 
 interface RawUser {
   name: string;
@@ -135,12 +137,16 @@ async function resolveUsers(call: Api, ids: Iterable<string>): Promise<Map<strin
   return userNames;
 }
 
-async function channelsByName(call: Api): Promise<Map<string, { id: string; name: string }>> {
-  if (channelList && Date.now() - channelList.at < 60 * 60_000) return channelList.byName;
-  const byName = new Map<string, { id: string; name: string }>();
+// Salons dont je suis membre (users.conversations : quelques pages), ou tous les salons de l'espace (conversations.list).
+// Avec une session web, Slack renvoie conversations.list par petites pages quelle que soit la limite demandée :
+// dans un grand espace, 20 pages n'en couvrent qu'une partie. D'où les salons dont je suis membre d'abord.
+async function listChannels(call: Api, source: ChannelSource): Promise<Map<string, ChannelRef>> {
+  const cached = channelLists.get(source);
+  if (cached && Date.now() - cached.at < 60 * 60_000) return cached.byName;
+  const byName = new Map<string, ChannelRef>();
   let cursor = "";
   for (let page = 0; page < 20; page++) {
-    const r = await call<{ channels: { id: string; name: string }[]; response_metadata?: { next_cursor?: string } }>("conversations.list", {
+    const r = await call<{ channels: ChannelRef[]; response_metadata?: { next_cursor?: string } }>(source, {
       types: "public_channel,private_channel",
       exclude_archived: "true",
       limit: "1000",
@@ -150,8 +156,29 @@ async function channelsByName(call: Api): Promise<Map<string, { id: string; name
     cursor = r.response_metadata?.next_cursor ?? "";
     if (!cursor) break;
   }
-  channelList = { at: Date.now(), byName };
+  channelLists.set(source, { at: Date.now(), byName });
   return byName;
+}
+
+const lookup = (byName: Map<string, ChannelRef>, key: string) => byName.get(key) ?? [...byName.values()].find((c) => c.id === key);
+
+/** Salons suivis (nom sans # ou identifiant) : parmi les miens d'abord, puis dans tout l'espace pour les autres */
+async function findChannels(call: Api, keys: string[]): Promise<Map<string, ChannelRef>> {
+  const found = new Map<string, ChannelRef>();
+  const mine = await listChannels(call, "users.conversations");
+  for (const k of keys) {
+    const c = lookup(mine, k);
+    if (c) found.set(k, c);
+  }
+  const rest = keys.filter((k) => !found.has(k));
+  if (rest.length) {
+    const all = await listChannels(call, "conversations.list");
+    for (const k of rest) {
+      const c = lookup(all, k);
+      if (c) found.set(k, c);
+    }
+  }
+  return found;
 }
 
 // ---------- Lecture ----------
@@ -244,11 +271,13 @@ async function readChannels(call: Api, cfg: NonNullable<Config["slack"]>, teamUr
   const raw: RawMessage[] = [];
   if (!wanted.length) return { feeds: [], missing, raw };
 
-  const byName = await channelsByName(call);
+  const byKey = await findChannels(
+    call,
+    wanted.map((w) => w.replace(/^#/, "")),
+  );
   const feeds = await Promise.all(
     wanted.map(async (w) => {
-      const key = w.replace(/^#/, "");
-      const found = byName.get(key) ?? [...byName.values()].find((c) => c.id === key);
+      const found = byKey.get(w.replace(/^#/, ""));
       if (!found) {
         missing.push(w);
         return null;
