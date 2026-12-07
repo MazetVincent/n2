@@ -10,6 +10,7 @@
     "dev": "panda codegen --silent && vite dev",
     "demo": "panda codegen --silent && N2_DEMO=1 N2_PORT=${N2_PORT:-4848} vite dev",
     "open": "bun scripts/open.ts",
+    "slack:login": "bun scripts/slack-login.ts",
     "status": "bun scripts/status.ts",
     "mcp": "bun scripts/mcp.ts",
     "i18n": "bun scripts/i18n.ts",

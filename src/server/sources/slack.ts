@@ -4,43 +4,72 @@ import type { SlackChannelFeed, SlackData, SlackDm, SlackMessage } from "../type
 import { msg } from "../messages.ts";
 import { currentPlatform, type Platform } from "../platform.ts";
 
-// Slack du Dashboard, en lecture seule, avec un token utilisateur (xoxp-) d'une app Slack interne.
-// Le token est lu à chaque appel dans SLACK_USER_TOKEN, sinon dans le trousseau macOS (service « n2-slack ») ;
-// sous Linux et WSL, pas de trousseau : seule la variable d'environnement compte.
-// il n'est jamais copié dans le projet, ni renvoyé au navigateur.
+// Slack du Dashboard, en lecture seule. Deux façons de se connecter :
+//  - la session de Slack web : jeton xoxc- et cookie « d » (xoxd-) copiés depuis app.slack.com par `bun run slack:login`,
+//    sans app Slack à créer ni admin pour l'approuver ; N2 n'appelle que des méthodes de lecture ;
+//  - une app Slack interne (slack-app-manifest.yml) et son token utilisateur xoxp-.
+// Le jeton est lu à chaque appel dans SLACK_USER_TOKEN, sinon dans le trousseau macOS (service « n2-slack ») ;
+// le cookie dans SLACK_COOKIE, sinon dans le trousseau (service « n2-slack-cookie »). Sous Linux et WSL, pas de trousseau :
+// seules les variables d'environnement comptent. Rien n'est copié dans le projet, ni renvoyé au navigateur.
 //  - Mentions : recherche des messages qui me citent (7 derniers jours) ;
 //  - Messages directs : recherche « to:me », regroupée par conversation, avec le nombre de non-lus de Slack ;
 //  - Salons : derniers messages des salons de la config, non-lus calculés avec mon curseur de lecture.
 
 export const KEYCHAIN_SERVICE = "n2-slack";
+export const KEYCHAIN_COOKIE_SERVICE = "n2-slack-cookie";
 const DAYS = 7;
 const MAX_CHANNELS = 8;
 const MAX_DMS = 8;
 
-/** Token Slack : variable d'environnement, puis trousseau (macOS seulement) ; sinon une erreur qui dit où le mettre */
-export async function slackToken(platform: Platform = currentPlatform(), env: Record<string, string | undefined> = process.env, exec: typeof run = run): Promise<string> {
-  if (env.SLACK_USER_TOKEN) return env.SLACK_USER_TOKEN;
-  if (platform === "mac") {
-    const t = await exec("security", ["find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"], 5000).catch(() => "");
-    if (t.trim()) return t.trim();
-  }
-  throw new SourceFailure({ kind: "auth", message: msg("srv_slack_no_token"), hint: msg(platform === "mac" ? "srv_hint_slack_keychain" : "srv_hint_slack_env") });
+export interface SlackAuth {
+  token: string;
+  /** cookie « d » de la session, encodé comme dans le navigateur ; seulement avec un jeton xoxc- */
+  cookie?: string;
+}
+
+/** Jeton de session de Slack web : il ne marche qu'avec le cookie « d » de la même session */
+export const isSessionToken = (token: string) => token.startsWith("xoxc-");
+
+/** Cookie « d » tel que copié (xoxd-…%2F…, ou déjà décodé, ou « d=…; ») → valeur encodée pour l'en-tête Cookie */
+export function cookieValue(raw: string): string {
+  const v = raw.trim().replace(/^d=/, "").replace(/;.*$/s, "").trim();
+  return /%[0-9A-Fa-f]{2}/.test(v) ? v : encodeURIComponent(v);
+}
+
+/** Jeton (et cookie pour une session web) : variables d'environnement, puis trousseau (macOS seulement) ; sinon une erreur qui dit quoi lancer */
+export async function slackAuth(platform: Platform = currentPlatform(), env: Record<string, string | undefined> = process.env, exec: typeof run = run): Promise<SlackAuth> {
+  const keychain = async (service: string) =>
+    platform === "mac" ? (await exec("security", ["find-generic-password", "-s", service, "-w"], 5000).catch(() => "")).trim() : "";
+  const hint = msg(platform === "mac" ? "srv_hint_slack_login" : "srv_hint_slack_env");
+  const token = env.SLACK_USER_TOKEN?.trim() || (await keychain(KEYCHAIN_SERVICE));
+  if (!token) throw new SourceFailure({ kind: "auth", message: msg("srv_slack_no_token"), hint });
+  if (!isSessionToken(token)) return { token };
+  const cookie = env.SLACK_COOKIE?.trim() || (await keychain(KEYCHAIN_COOKIE_SERVICE));
+  if (!cookie) throw new SourceFailure({ kind: "auth", message: msg("srv_slack_no_cookie"), hint });
+  return { token, cookie: cookieValue(cookie) };
 }
 
 // ---------- Appels à l'API ----------
 const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"]);
 
-type Api = <T>(method: string, params?: Record<string, string>) => Promise<T>;
+export type Api = <T>(method: string, params?: Record<string, string>) => Promise<T>;
 
-function api(tok: string): Api {
+export function slackApi(auth: SlackAuth): Api {
+  const headers: Record<string, string> = { Authorization: `Bearer ${auth.token}` };
+  if (auth.cookie) headers.Cookie = `d=${auth.cookie}`;
+  const session = isSessionToken(auth.token);
   return async <T>(method: string, params: Record<string, string> = {}) => {
-    const res = await httpFetch(`https://slack.com/api/${method}?${new URLSearchParams(params)}`, { headers: { Authorization: `Bearer ${tok}` } });
+    const res = await httpFetch(`https://slack.com/api/${method}?${new URLSearchParams(params)}`, { headers });
     if (res.status === 429) throw new SourceFailure({ kind: "unavailable", message: msg("srv_slack_rate_limited"), hint: msg("srv_hint_retry_minute") });
     if (!res.ok) throw new SourceFailure({ kind: "unavailable", message: msg("srv_slack_responded", { status: res.status }) });
     const body = (await res.json()) as { ok: boolean; error?: string; needed?: string } & T;
     if (body.ok) return body;
     if (AUTH_ERRORS.has(body.error ?? "")) {
-      throw new SourceFailure({ kind: "auth", message: msg("srv_slack_token_rejected", { error: String(body.error) }), hint: msg("srv_hint_slack_copy_token") });
+      throw new SourceFailure({
+        kind: "auth",
+        message: msg(session ? "srv_slack_session_rejected" : "srv_slack_token_rejected", { error: String(body.error) }),
+        hint: msg(session ? "srv_hint_slack_login_again" : "srv_hint_slack_copy_token"),
+      });
     }
     if (body.error === "missing_scope") {
       throw new SourceFailure({ kind: "config", message: msg("srv_slack_missing_scope", { scope: body.needed ?? "?" }), hint: msg("srv_hint_slack_add_scope") });
@@ -180,7 +209,7 @@ export async function fetchSlack(cfg: Config, now = new Date(), call?: Api): Pro
   if (!cfg.slack) {
     throw new SourceFailure({ kind: "config", message: msg("srv_slack_not_configured"), hint: msg("srv_hint_slack_config") });
   }
-  call ??= api(await slackToken());
+  call ??= slackApi(await slackAuth());
   const auth = await call<{ url: string; team: string; user: string; user_id: string }>("auth.test");
   const me = auth.user_id;
 

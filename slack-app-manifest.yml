@@ -1,3 +1,4 @@
+# Facultatif : sans app, `bun run slack:login` reprend ta session de Slack web.
 # App Slack de N2 : lecture seule, token utilisateur (xoxp-), installée dans ton espace de travail uniquement.
 # api.slack.com/apps → Create New App → From a manifest → choisir l'espace → coller ce fichier.
 display_information:

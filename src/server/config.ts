@@ -50,7 +50,7 @@ export interface Config {
     /** URL d'un environnement de branche, {slug} = ticket de la branche (facultatif : sans elle, pas de lien vers l'environnement) */
     envUrl?: string;
   };
-  /** Slack du Dashboard : mentions, messages directs et derniers messages de quelques salons (token dans le trousseau macOS) */
+  /** Slack du Dashboard : mentions, messages directs et derniers messages de quelques salons (connexion par `bun run slack:login`) */
   slack?: {
     /** salons suivis : nom sans # (« dev-front ») ou identifiant (« C0123ABCD ») */
     channels?: string[];
