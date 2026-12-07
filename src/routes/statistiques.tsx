@@ -9,7 +9,6 @@ import { useStats } from "~/lib/data";
 import { dateFr, nf } from "~/lib/format";
 import { getLang, m, msg } from "~/lib/i18n";
 import type { PrWeek, StatsData } from "~/server/types";
-import { useStatsFound } from "~/features/secret/Konami";
 
 // Statistiques de la semaine : délai de première revue, temps de l'ouverture à la fusion, PR fusionnées,
 // erreurs Sentry, sur 8 semaines. ?portee=moi : mes PR seulement (toute l'équipe par défaut).
@@ -19,7 +18,6 @@ export const Route = createFileRoute("/statistiques")({ validateSearch: search, 
 const dur = (v: number | null) => formatDuration(v, getLang());
 
 function StatsPage() {
-  useStatsFound();
   const q = useStats();
   const { portee } = Route.useSearch();
   const navigate = Route.useNavigate();

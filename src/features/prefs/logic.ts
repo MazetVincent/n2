@@ -45,8 +45,7 @@ export type PrefSection = (typeof PREF_SECTIONS)[number];
 
 /**
  * Rubriques dont un réglage à enregistrer diffère de `saved` (vide : rien à enregistrer). Les onglets sont comparés
- * sans tenir compte de l'ordre (décocher puis recocher ne change rien) ; le secret et le fichier des rappels ne se
- * changent pas ici.
+ * sans tenir compte de l'ordre (décocher puis recocher ne change rien) ; le fichier des rappels ne se change pas ici.
  */
 export function changedSections(saved: Preferences, draft: Preferences): Set<PrefSection> {
   const changed = new Set<PrefSection>();
@@ -71,8 +70,6 @@ export interface Preferences {
   guide: GuidePrefs;
   /** fichier Markdown de « Remind me » (tel qu'écrit dans la config) : affiché seulement, réglé à la main (ADR 0010) */
   remindPath: string;
-  /** le secret (code Konami) : lu ici, écrit seulement par recordSecret */
-  secret: Secret;
 }
 
 /** Guide de l'équipe : activé, chemin du fichier, et sa lecture (réglages transmis au guide, src/features/guide/embed.ts) */
@@ -84,20 +81,6 @@ export interface GuidePrefs {
   /** « Expliquer les termes » : vocabulaire du guide souligné, définition au survol */
   terms: boolean;
 }
-
-/**
- * État du secret, dans config.local.json (ui.secret) :
- *  - unlocked : le code Konami a été fait une fois ; l'option « Guide de l'équipe » existe alors dans les préférences
- *    (avant, le guide est caché partout, quel que soit guide.enabled) ;
- *  - guideTouched : l'option du guide a été cliquée depuis (plus de « Vous sentez que quelque chose a changé. ») ;
- *  - statsFound : la page cachée Statistiques a été ouverte (plus de « Un secret perdure. »).
- */
-export interface Secret {
-  unlocked: boolean;
-  guideTouched: boolean;
-  statsFound: boolean;
-}
-export type SecretEvent = "konami" | "guide" | "stats";
 
 export const DEFAULT_JETBRAINS = "/Applications/PhpStorm.app/Contents/MacOS/phpstorm";
 /** Lanceur PhpStorm créé par JetBrains Toolbox sous Linux (et Linux de WSL) */
@@ -129,37 +112,11 @@ export function readPreferences(raw: unknown, defaultIde = DEFAULT_JETBRAINS): P
     projectPath: str(codemap.projectPath) || str(obj(cfg.libs).projectPath),
     guide: { enabled: Boolean(str(guide.path)) && guide.enabled !== false, path: str(guide.path), references: guide.references !== false, terms: guide.terms !== false },
     remindPath: str(obj(cfg.remind).path).trim() || DEFAULT_REMIND_PATH,
-    secret: readSecret(cfg),
   };
 }
 
-export function readSecret(raw: unknown): Secret {
-  const s = obj(obj(obj(raw).ui).secret);
-  return { unlocked: s.unlocked === true, guideTouched: s.guideTouched === true, statsFound: s.statsFound === true };
-}
-
-/** Config (JSON brut) après un évènement du secret ; le reste est gardé tel quel */
-export function applySecret(raw: unknown, event: SecretEvent): Raw {
-  const cfg = structuredClone(obj(raw));
-  const ui = obj(cfg.ui);
-  const secret = readSecret(cfg);
-  if (event === "konami") secret.unlocked = true;
-  // l'option du guide n'existe qu'une fois débloquée
-  if (event === "guide" && secret.unlocked) secret.guideTouched = true;
-  if (event === "stats") secret.statsFound = true;
-  cfg.ui = { ...ui, secret };
-  return cfg;
-}
-
-/** Que montrer après un code Konami (`before` : l'état avant ce code ; `roll` : tirage entre 0 et 1) */
-export function konamiMessage(before: Secret, roll: number): "changed" | "lingers" | null {
-  if (!before.unlocked) return "changed";
-  if (!before.statsFound && roll < 0.1) return "lingers";
-  return before.guideTouched ? null : "changed";
-}
-
-/** Le guide est-il visible ? Activé dans la config, et le secret débloqué */
-export const guideVisible = (p: { guide: Pick<GuidePrefs, "enabled" | "path">; secret: Secret } | undefined) => Boolean(p?.secret.unlocked && p.guide.enabled);
+/** Le guide est-il visible ? Son chemin est dans config.local.json (guide.path) et il n'y est pas désactivé */
+export const guideVisible = (p: { guide: Pick<GuidePrefs, "enabled"> } | undefined) => Boolean(p?.guide.enabled);
 
 /**
  * Config (JSON brut) avec les préférences appliquées ; le reste de la config est gardé tel quel.

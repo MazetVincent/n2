@@ -31,7 +31,7 @@ const TAB_LABELS = {
 } as const;
 // Trois groupes, séparés par un espace plus large : le travail du jour, le code, la prod (src/features/prefs/logic.ts).
 // Les onglets affichés suivent les préférences ; Stats est un onglet « fantôme » : toujours le dernier à droite, invisible
-// (même au survol), absent de la recherche ⌘K et des raccourcis 1 à 9 (voir aussi src/features/secret/Konami.tsx).
+// (même au survol), absent de la recherche ⌘K et des raccourcis 1 à 9 (le code Konami y allume un point : src/features/secret/Konami.tsx).
 const TAB_PATHS = ALL_TABS;
 /** Premier onglet de chaque groupe (sauf le tout premier) : c'est lui qui porte l'espace avant le groupe */
 const GROUP_STARTS = new Set<string>(TAB_GROUPS.slice(1).map((g) => g[0]));

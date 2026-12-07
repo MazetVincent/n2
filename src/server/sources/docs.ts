@@ -26,6 +26,6 @@ export async function docIndex(cfg: Config): Promise<PreparedDocs> {
     ),
   );
   // sans guide (non configuré, fichier absent), la recherche se contente des README
-  const guide = cfg.guide?.path && cfg.guide.enabled !== false && cfg.ui?.secret?.unlocked ? await guidePassages(cfg).catch(() => []) : [];
+  const guide = cfg.guide?.path && cfg.guide.enabled !== false ? await guidePassages(cfg).catch(() => []) : [];
   return prepareDocs([...readmes.flat(), ...guide]);
 }

@@ -1,6 +1,6 @@
 // Préférences de N2 : lecture et écriture dans la config, onglets affichés, adresses des éditeurs.
 import { describe, expect, it } from "vitest";
-import { applyPreferences, applySecret, changedSections, CHOOSABLE_TABS, DEFAULT_JETBRAINS, defaultJetbrains, editorFileUrl, editorName, githubFileUrl, isJetbrainsLauncher, konamiMessage, opensInChrome, readPreferences, readSecret, visibleTabs } from "../src/features/prefs/logic.ts";
+import { applyPreferences, changedSections, CHOOSABLE_TABS, DEFAULT_JETBRAINS, defaultJetbrains, editorFileUrl, editorName, githubFileUrl, isJetbrainsLauncher, opensInChrome, readPreferences, visibleTabs } from "../src/features/prefs/logic.ts";
 
 const raw = {
   github: { repos: ["org/depot"] },
@@ -20,7 +20,6 @@ describe("préférences", () => {
       projectPath: "~/Projet",
       guide: { enabled: true, path: "~/guide.html", references: true, terms: true },
       remindPath: "~/.config/n2/remind.md",
-      secret: { unlocked: false, guideTouched: false, statsFound: false },
     });
     expect(readPreferences({}).guide.enabled).toBe(false);
   });
@@ -122,32 +121,11 @@ describe("préférences", () => {
     expect(editorFileUrl("cursor", "/home/moi/a.ts", 1)).toBe("cursor://file/home/moi/a.ts:1");
   });
 
-  it("barre d'onglets : Dashboard toujours, Guide s'il est activé ET débloqué, Stats en dernier", () => {
-    const locked = { unlocked: false, guideTouched: false, statsFound: false };
-    const open = { ...locked, unlocked: true };
-    expect(visibleTabs({ tabs: ["/carte"], guide: { enabled: true, path: "x" }, secret: locked })).toEqual(["/dashboard", "/carte", "/statistiques"]);
-    expect(visibleTabs({ tabs: [], guide: { enabled: true, path: "x" }, secret: open })).toEqual(["/dashboard", "/guide", "/statistiques"]);
-    expect(visibleTabs({ tabs: [], guide: { enabled: false, path: "x" }, secret: open })).toEqual(["/dashboard", "/statistiques"]);
+  it("barre d'onglets : Dashboard toujours, Guide s'il est activé dans la config, Stats en dernier", () => {
+    expect(visibleTabs({ tabs: ["/carte"], guide: readPreferences({}).guide })).toEqual(["/dashboard", "/carte", "/statistiques"]); // pas de guide.path
+    expect(visibleTabs({ tabs: [], guide: readPreferences(raw).guide })).toEqual(["/dashboard", "/guide", "/statistiques"]);
+    expect(visibleTabs({ tabs: [], guide: readPreferences({ guide: { path: "x", enabled: false } }).guide })).toEqual(["/dashboard", "/statistiques"]);
     expect(visibleTabs(undefined)).not.toContain("/guide"); // avant de lire les préférences : rien ne trahit le guide
-  });
-
-  it("secret : débloqué par le code, option du guide cliquée seulement une fois débloquée, Statistiques trouvée", () => {
-    const cfg = { ...raw, ui: { editor: "cursor" } };
-    expect(readSecret(applySecret(cfg, "guide"))).toEqual({ unlocked: false, guideTouched: false, statsFound: false });
-    const unlocked = applySecret(cfg, "konami");
-    expect(unlocked.ui).toEqual({ editor: "cursor", secret: { unlocked: true, guideTouched: false, statsFound: false } });
-    expect(readSecret(applySecret(applySecret(unlocked, "guide"), "stats"))).toEqual({ unlocked: true, guideTouched: true, statsFound: true });
-    // les préférences enregistrées ensuite gardent le secret
-    expect(readSecret(applyPreferences(unlocked, readPreferences(unlocked)))).toEqual(readSecret(unlocked));
-  });
-
-  it("messages du code Konami", () => {
-    const s = (unlocked: boolean, guideTouched: boolean, statsFound: boolean) => ({ unlocked, guideTouched, statsFound });
-    expect(konamiMessage(s(false, false, false), 0.05)).toBe("changed"); // premier code : toujours « quelque chose a changé »
-    expect(konamiMessage(s(true, false, false), 0.05)).toBe("lingers"); // une chance sur dix, Statistiques pas trouvée
-    expect(konamiMessage(s(true, false, false), 0.5)).toBe("changed");
-    expect(konamiMessage(s(true, true, false), 0.5)).toBe(null);
-    expect(konamiMessage(s(true, true, true), 0.05)).toBe(null); // Statistiques trouvée : plus de « secret »
   });
 
   it("adresses des éditeurs, chemins encodés", () => {
@@ -156,11 +134,10 @@ describe("préférences", () => {
     expect(editorFileUrl("vscode", "/Users/moi/Projet/a b.ts", 3)).toBe("vscode://file/Users/moi/Projet/a%20b.ts:3");
   });
 
-  it("signale les rubriques modifiées, sans tenir compte de l'ordre des onglets ni du secret", () => {
+  it("signale les rubriques modifiées, sans tenir compte de l'ordre des onglets ", () => {
     const saved = readPreferences(raw);
     expect(changedSections(saved, { ...saved })).toEqual(new Set());
     expect(changedSections(saved, { ...saved, tabs: [...saved.tabs].reverse() })).toEqual(new Set());
-    expect(changedSections(saved, { ...saved, secret: { ...saved.secret, unlocked: true } })).toEqual(new Set());
     expect(changedSections(saved, { ...saved, links: "chrome" })).toEqual(new Set(["general"]));
     expect(changedSections(saved, { ...saved, tabs: saved.tabs.slice(1) })).toEqual(new Set(["onglets"]));
     expect(changedSections(saved, { ...saved, guide: { ...saved.guide, terms: !saved.guide.terms } })).toEqual(new Set(["code"]));

@@ -24,7 +24,7 @@ import { sentryFrames } from "./sources/sentry.ts";
 import { fetchSlack } from "./sources/slack.ts";
 import { fetchGuide, guideFreshness } from "./sources/guide.ts";
 import { docIndex } from "./sources/docs.ts";
-import { checkPath, getPrefs, recordSecret, savePrefs } from "./sources/prefs.ts";
+import { checkPath, getPrefs, savePrefs } from "./sources/prefs.ts";
 import { changeRemind as runChangeRemind, readRemind } from "./sources/remind.ts";
 import { REMIND_MAX_BYTES, REMIND_TEXT_MAX, type RemindData } from "../features/remind/logic.ts";
 import { CHOOSABLE_TABS, EDITORS, editorName, LINK_TARGETS } from "../features/prefs/logic.ts";
@@ -277,17 +277,6 @@ export const checkPrefPath = createServerFn({ method: "POST" })
     if (process.env.N2_DEMO === "1") return { ok: true as const, checked: false };
     const error = checkPath(data.kind, data.path);
     return error ? { ok: false as const, error } : { ok: true as const, checked: true };
-  });
-
-// Le secret : code Konami fait, option du guide cliquée, page Statistiques ouverte (de simples booléens dans la config)
-export const secretEvent = createServerFn({ method: "POST" })
-  .validator(z.object({ event: z.enum(["konami", "guide", "stats"]) }))
-  .handler(({ data }) => {
-    try {
-      return { ok: true as const, data: recordSecret(data.event) };
-    } catch (e) {
-      return { ok: false as const, error: e instanceof MessageError ? e.msg : msg("srv_raw", { text: redact(e instanceof Error ? e.message : String(e)) || "?" }) };
-    }
   });
 
 // ---------- « Remind me » : le fichier Markdown des rappels (le seul que N2 écrit hors de sa config, ADR 0010) ----------

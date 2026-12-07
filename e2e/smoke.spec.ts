@@ -147,6 +147,20 @@ test("Apparence : « Toujours la nuit » et un thème s'appliquent tout de suite
   expect(errors).toEqual([]);
 });
 
+test("code Konami : le point s'allume, puis les Préférences s'ouvrent sur À propos", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.route("https://github.com/**", (route) => route.abort());
+  await unlock(page);
+  for (const key of ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight"]) await page.keyboard.press(key);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("tab", { name: /^(À propos|About)$/ })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("link", { name: "LinkedIn" })).toBeVisible();
+  await expect(page).toHaveURL(/fenetre=preferences&rubrique=a-propos/);
+  // plus de message « quelque chose a changé »
+  await expect(page.getByText(/quelque chose a changé|something has changed/)).toHaveCount(0);
+  expect(errors.filter((e) => !/github\.com|Failed to load resource/.test(e))).toEqual([]);
+});
+
 test("Préférences → À propos : version, auteur et ses liens", async ({ page }) => {
   const errors = watchErrors(page);
   // la photo vient de github.com : pas de réseau dans les tests, les initiales la remplacent
