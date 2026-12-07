@@ -101,7 +101,7 @@ describe("réglages du guide dans la config", () => {
   const path = join(dir, "guide.html");
   writeFileSync(path, fakeGuide());
   afterAll(() => remove(dir));
-  const cfg = (guide: Record<string, unknown>) => ({ ...makeConfig(dir), guide: { path, ...guide }, ui: { secret: { unlocked: true } } });
+  const cfg = (guide: Record<string, unknown>) => ({ ...makeConfig(dir), guide: { path, ...guide } });
 
   it("sans nom ni liens : « Guide de l'équipe » et aucune section proposée dans les onglets", async () => {
     const g = await fetchGuide(cfg({}));
@@ -229,7 +229,7 @@ describe("guide en JSON (n2-guide/1)", () => {
     try {
       const path = join(dir, "index.html");
       writeFiles(dir, { "index.html": fakeGuide(), "guide.json": JSON.stringify(fakeGuideJson()) });
-      const cfg = { ...makeConfig(dir), guide: { path }, ui: { secret: { unlocked: true } } };
+      const cfg = { ...makeConfig(dir), guide: { path } };
       expect((await fetchGuide(cfg)).sections.some((s) => s.id === "json-only")).toBe(false);
       writeFileSync(join(dir, "guide.json"), JSON.stringify(fakeGuideJson("bbbbbbb", true)));
       // date de modification différente, même si l'écriture tombe dans la même milliseconde
@@ -361,7 +361,7 @@ describe("fraîcheur des citations", () => {
   afterAll(() => remove(root));
 
   it("compare le code cité entre la révision du guide et le projet", async () => {
-    const cfg = { ...makeConfig(root), guide: { path: file }, deploy: { mainBranch: "main" }, ui: { secret: { unlocked: true } } };
+    const cfg = { ...makeConfig(root), guide: { path: file }, deploy: { mainBranch: "main" } };
     const f = await guideFreshness(cfg);
     expect(f.target).toBe("HEAD");
     expect(f.commits).toBe(1);
@@ -382,9 +382,9 @@ describe("fraîcheur des citations", () => {
   it("explique quoi faire si le commit du guide manque dans le projet", async () => {
     const other = join(root, "autre.html");
     writeFileSync(other, fakeGuide("1234567"));
-    // guide pas encore débloqué (code Konami) : comme s'il n'était pas configuré
-    await expect(guideFreshness({ ...makeConfig(root), guide: { path: other } })).rejects.toMatchObject({ detail: { message: { key: "srv_guide_not_configured" } } });
-    await expect(guideFreshness({ ...makeConfig(root), guide: { path: other }, ui: { secret: { unlocked: true } } })).rejects.toMatchObject({ detail: { message: { key: "srv_guide_commit_missing", params: { ref: "1234567" } }, hint: { key: "srv_hint_git_fetch" } } });
+    // désactivé dans config.local.json : rien n'est lu
+    await expect(guideFreshness({ ...makeConfig(root), guide: { path: other, enabled: false } })).rejects.toMatchObject({ detail: { message: { key: "srv_guide_disabled" } } });
+    await expect(guideFreshness({ ...makeConfig(root), guide: { path: other } })).rejects.toMatchObject({ detail: { message: { key: "srv_guide_commit_missing", params: { ref: "1234567" } }, hint: { key: "srv_hint_git_fetch" } } });
   });
 });
 

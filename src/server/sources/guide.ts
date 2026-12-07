@@ -16,8 +16,6 @@ import { msg } from "../messages.ts";
 
 export function guidePath(cfg: Config): string {
   const p = cfg.guide?.path;
-  // pas encore débloqué : comme un guide non configuré (rien ne dit qu'il existe)
-  if (!cfg.ui?.secret?.unlocked) throw new SourceFailure({ kind: "config", message: msg("srv_guide_not_configured") });
   if (p && cfg.guide?.enabled === false) throw new SourceFailure({ kind: "config", message: msg("srv_guide_disabled"), hint: msg("srv_hint_guide_enable") });
   if (!p) throw new SourceFailure({ kind: "config", message: msg("srv_guide_not_configured"), hint: msg("srv_hint_guide_path") });
   return expandHome(p);

@@ -21,7 +21,6 @@ import { getLang, m, msg, setLang } from "~/lib/i18n";
 import { checkPrefPath, savePreferences } from "~/server/fns";
 import { THEME_FONTS, THEME_GRADIENTS, themeColors } from "~/styles/themes";
 import type { Message } from "~/server/types";
-import { useGuideTouched } from "~/features/secret/Konami";
 import { DAY_THEMES, type DayTheme, NIGHT_THEMES, type NightTheme, type ThemeChoice, type ThemeId, type ThemeMode } from "~/features/theme/logic";
 import { getTheme, setTheme } from "~/features/theme/theme";
 import { About } from "./About";
@@ -161,9 +160,9 @@ function Body({
 }) {
   const q = usePreferences();
   const saved = q.data?.ok ? q.data.data : undefined;
-  // après un changement de langue : le brouillon d'avant le rechargement (le secret, lui, vient toujours du serveur)
+  // après un changement de langue : le brouillon d'avant le rechargement
   const [kept] = useState(readDraft);
-  const fromSaved = (p: Preferences): Preferences => (kept ? { ...p, ...kept, secret: p.secret } : p);
+  const fromSaved = (p: Preferences): Preferences => (kept ? { ...p, ...kept } : p);
   const [draft, setDraft] = useState<Preferences | undefined>(saved && fromSaved(saved));
   useEffect(() => {
     if (kept) dropDraft();
@@ -172,7 +171,6 @@ function Body({
     if (saved && !draft) setDraft(fromSaved(saved));
   }, [saved, draft]);
   const [error, setError] = useState<Message | null>(null);
-  const touchGuide = useGuideTouched();
   const readingId = useId();
   const qc = useQueryClient();
   const changed = saved && draft ? changedSections(saved, draft) : new Set<PrefSection>();
@@ -294,16 +292,13 @@ function Body({
           {draft.editor === "jetbrains" && <PathInput label={m.prefs_jetbrains_path()} value={draft.jetbrains} onChange={(jetbrains) => set({ jetbrains })} check="jetbrains" saved={saved?.jetbrains} />}
         </Field>
 
-        {/* l'option du guide n'existe qu'une fois le secret débloqué (src/features/secret/Konami.tsx) */}
-        {saved?.secret.unlocked && (
+        {/* l'option du guide n'existe que si son chemin est dans config.local.json (guide.path) : c'est là qu'on l'active */}
+        {saved?.guide.path && (
           <Field title={m.prefs_guide()}>
             <Segmented
               label={m.prefs_guide()}
               value={draft.guide.enabled ? "on" : "off"}
-              onChange={(v) => {
-                touchGuide();
-                set({ guide: { ...draft.guide, enabled: v === "on" } });
-              }}
+              onChange={(v) => set({ guide: { ...draft.guide, enabled: v === "on" } })}
               items={[
                 { value: "off", label: m.prefs_guide_off() },
                 { value: "on", label: m.prefs_guide_on() },

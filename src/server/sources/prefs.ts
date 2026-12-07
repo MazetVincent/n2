@@ -12,7 +12,7 @@ import { isAbsolute, join } from "node:path";
 import { expandHome, readRawConfig, writeRawConfig } from "../config.ts";
 import { msg } from "../messages.ts";
 import { forgetAll, MessageError } from "../run.ts";
-import { applyPreferences, applySecret, defaultJetbrains, isJetbrainsLauncher, readPreferences, type Preferences, type SecretEvent } from "../../features/prefs/logic.ts";
+import { applyPreferences, defaultJetbrains, isJetbrainsLauncher, readPreferences, type Preferences } from "../../features/prefs/logic.ts";
 import { currentPlatform } from "../platform.ts";
 
 // lanceur JetBrains affiché quand la config n'en donne pas (dépend du système)
@@ -59,19 +59,5 @@ export function savePrefs(input: Preferences): Preferences {
   writeRawConfig(applyPreferences(readRawConfig(), p, defaultIde()));
   // projet, guide… ont pu changer : toutes les sources repartent de zéro
   forgetAll();
-  return getPrefs();
-}
-
-/** Évènement du secret (code Konami, option du guide cliquée, page Statistiques ouverte) : retenu dans config.local.json */
-export function recordSecret(event: SecretEvent): Preferences {
-  // mode démo : rien n'est retenu (la config de démo n'est pas écrite)
-  if (process.env.N2_DEMO === "1") return getPrefs();
-  const before = getPrefs();
-  const already = event === "konami" ? before.secret.unlocked : event === "stats" ? before.secret.statsFound : before.secret.guideTouched || !before.secret.unlocked;
-  if (!already) {
-    writeRawConfig(applySecret(readRawConfig(), event));
-    // le guide apparaît (ou non) : ses sources repartent de zéro
-    if (event === "konami") forgetAll();
-  }
   return getPrefs();
 }

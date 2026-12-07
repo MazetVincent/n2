@@ -99,8 +99,6 @@ export interface Config {
     editor?: "jetbrains" | "vscode" | "cursor" | "github";
     /** où s'ouvrent les liens externes : navigateur courant (défaut) ou onglet Google Chrome lancé par le serveur */
     links?: "browser" | "chrome";
-    /** état du secret (voir src/features/prefs/logic.ts) : tant qu'il n'est pas débloqué, le guide est caché */
-    secret?: { unlocked?: boolean; guideTouched?: boolean; statsFound?: boolean };
   };
 }
 
@@ -131,7 +129,7 @@ export const resetConfig = () => {
 
 /** config.local.json tel quel (sans « ~ » développé), pour le modifier */
 export function readRawConfig(): Record<string, unknown> {
-  // mode démo : la config de démo, jamais ta vraie config (préférences affichées, secret)
+  // mode démo : la config de démo, jamais ta vraie config (préférences affichées)
   if (process.env.N2_DEMO === "1") return demoConfig(ROOT) as unknown as Record<string, unknown>;
   if (!existsSync(CONFIG_PATH)) throw new SourceFailure({ kind: "config", message: msg("srv_config_missing") });
   return JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Record<string, unknown>;
@@ -142,7 +140,7 @@ export function readRawConfig(): Record<string, unknown> {
  * Si c'est un lien symbolique, c'est le fichier pointé qui est réécrit (le lien reste un lien).
  */
 export function writeRawConfig(cfg: Record<string, unknown>): void {
-  // mode démo : rien n'est écrit (ni préférences, ni secret)
+  // mode démo : rien n'est écrit (préférences)
   if (process.env.N2_DEMO === "1") throw new MessageError(msg("srv_demo_read_only"));
   const target = realpathSync(CONFIG_PATH);
   const mode = statSync(target).mode & 0o777;
