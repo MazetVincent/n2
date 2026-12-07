@@ -62,9 +62,10 @@ describe("~/.config/n2/env (Linux, WSL)", () => {
   });
 
   it("remplace les lignes Slack, garde les autres", () => {
-    const before = `N2_PORT=4848\nSLACK_USER_TOKEN=${XOXP}\nexport SLACK_COOKIE=vieux\n`;
-    expect(withSlackEnv(before, { token: XOXC, cookie: XOXD })).toBe(`N2_PORT=4848\nSLACK_USER_TOKEN=${XOXC}\nSLACK_COOKIE=${XOXD}\n`);
-    expect(withSlackEnv(before, { token: XOXP })).toBe(`N2_PORT=4848\nSLACK_USER_TOKEN=${XOXP}\n`);
+    const before = `# N2\n\nN2_PORT=4848\nSLACK_USER_TOKEN=${XOXP}\nexport SLACK_COOKIE=vieux\n\n`;
+    expect(withSlackEnv(before, { token: XOXC, cookie: XOXD })).toBe(`# N2\n\nN2_PORT=4848\nSLACK_USER_TOKEN=${XOXC}\nSLACK_COOKIE=${XOXD}\n`);
+    expect(withSlackEnv(before, { token: XOXP })).toBe(`# N2\n\nN2_PORT=4848\nSLACK_USER_TOKEN=${XOXP}\n`);
+    expect(withSlackEnv("", { token: XOXP })).toBe(`SLACK_USER_TOKEN=${XOXP}\n`);
   });
 
   it("écrit le fichier lisible par soi seul", () => {

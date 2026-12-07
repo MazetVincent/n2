@@ -12,7 +12,7 @@ import { userInfo } from "node:os";
 import { createInterface } from "node:readline";
 import { loadConfig } from "../src/server/config.ts";
 import { currentPlatform } from "../src/server/platform.ts";
-import { checkCredentials, keychainCommands, saveEnvFile } from "../src/server/slack-login.ts";
+import { checkCredentials, keychainCommands, saveEnvFile, unquote } from "../src/server/slack-login.ts";
 import { isSessionToken, slackApi } from "../src/server/sources/slack.ts";
 import { SourceFailure } from "../src/server/run.ts";
 
@@ -42,11 +42,17 @@ async function pipedLine(): Promise<string> {
 }
 
 const ESC = String.fromCharCode(27);
+const ESCAPES = new RegExp(`${ESC}\\[[0-9;]*[~A-Za-z]|${ESC}`, "g");
 
 /** Saisie masquée : les caractères ne s'affichent pas, seul leur nombre est rappelé à la fin */
 function ask(question: string): Promise<string> {
   process.stdout.write(question);
-  if (!process.stdin.isTTY) return pipedLine().then((v) => (process.stdout.write("\n"), v.trim()));
+  if (!process.stdin.isTTY) {
+    return pipedLine().then((v) => {
+      process.stdout.write("\n");
+      return v.trim();
+    });
+  }
   return new Promise((resolve) => {
     const stdin = process.stdin;
     let value = "";
@@ -54,7 +60,7 @@ function ask(question: string): Promise<string> {
       stdin.off("data", onData);
       stdin.setRawMode(false);
       stdin.pause();
-      value = value.replaceAll(`${ESC}[200~`, "").replaceAll(`${ESC}[201~`, "").trim(); // marques d'un collage « bracketed paste »
+      value = value.replace(ESCAPES, "").trim(); // flèches, marques d'un collage « bracketed paste »
       process.stdout.write(value ? `•••• (${value.length} caractères)\n` : "\n");
       resolve(value);
     };
@@ -83,7 +89,7 @@ const fail = (text: string): never => {
 };
 
 const token = await ask("Jeton (xoxc-…) : ");
-const cookie = isSessionToken(token.trim()) ? await ask("Cookie d (xoxd-…) : ") : "";
+const cookie = isSessionToken(unquote(token)) ? await ask("Cookie d (xoxd-…) : ") : "";
 const checked = checkCredentials(token, cookie);
 if (!checked.ok) fail(checked.error);
 const creds = checked as Extract<typeof checked, { ok: true }>;
@@ -93,8 +99,12 @@ let who: { team: string; user: string };
 try {
   who = await slackApi(creds)<{ team: string; user: string }>("auth.test");
 } catch (e) {
-  const key = e instanceof SourceFailure ? e.detail.message.key : "";
-  fail(key === "srv_slack_session_rejected" || key === "srv_slack_token_rejected" ? "Slack refuse ce jeton ou ce cookie : recopie-les depuis la même session de Slack web." : `Slack ne répond pas (${e instanceof Error ? e.message : String(e)}).`);
+  if (!(e instanceof SourceFailure)) fail(`Slack ne répond pas (${e instanceof Error ? e.message : String(e)}).`);
+  const { key, params } = (e as SourceFailure).detail.message;
+  if (key === "srv_slack_session_rejected" || key === "srv_slack_token_rejected") fail("Slack refuse ce jeton ou ce cookie : recopie-les depuis la même session de Slack web.");
+  if (key === "srv_slack_rate_limited") fail("Slack limite les appels : réessaie dans une minute.");
+  if (key === "srv_timeout") fail("Slack n'a pas répondu à temps : vérifie ta connexion, puis réessaie.");
+  fail(`Slack a répondu : ${params?.error ?? params?.status ?? key}.`);
 }
 
 const platform = currentPlatform();
@@ -105,11 +115,19 @@ if (platform === "mac") {
   if (cmds.cleanup) spawnSync("security", ["-i"], { input: cmds.cleanup, encoding: "utf8" });
   console.log(`✓ Connecté à ${who!.team} en tant que ${who!.user}. Jeton${creds.cookie ? " et cookie" : ""} rangés dans le trousseau.`);
   console.log("  N2 les lit à chaque appel : clique sur Actualiser dans la carte Slack (inutile de redémarrer N2).");
-} else {
+  if (process.env.SLACK_USER_TOKEN) {
+    console.log("⚠ SLACK_USER_TOKEN est défini dans ton environnement : là où il l'est aussi pour N2, il passe avant le trousseau. Retire-le.");
+  }
+} else if (platform === "linux") {
   const path = saveEnvFile(creds);
   console.log(`✓ Connecté à ${who!.team} en tant que ${who!.user}. Écrit dans ${path} (lisible par toi seul).`);
   console.log("  Redémarre N2 pour qu'il le lise : systemctl --user restart n2-dashboard");
-  console.log("  Sans le démarrage automatique : exporte SLACK_USER_TOKEN et SLACK_COOKIE avant bun run dev.");
+  console.log(`  Sans le démarrage automatique : set -a; . ${path}; set +a   avant bun run dev.`);
+} else {
+  // WSL : pas de démarrage automatique, le fichier est chargé à la main avant de lancer N2
+  const path = saveEnvFile(creds);
+  console.log(`✓ Connecté à ${who!.team} en tant que ${who!.user}. Écrit dans ${path} (lisible par toi seul).`);
+  console.log(`  Avant bun run dev, charge-le dans le terminal : set -a; . ${path}; set +a`);
 }
 
 if (!loadConfig().slack) {

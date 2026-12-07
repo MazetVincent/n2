@@ -12,12 +12,15 @@ const COOKIE = /^xoxd-[A-Za-z0-9%._~-]{10,}$/;
 
 export type Checked = { ok: true; token: string; cookie?: string } | { ok: false; error: string };
 
+/** Guillemets et espaces autour d'une valeur copiée (la console de Chrome affiche les chaînes entre guillemets) */
+export const unquote = (v: string) => v.trim().replace(/^["']|["']$/g, "");
+
 /** Jeton xoxc- (session web, avec son cookie « d ») ou xoxp- (app Slack, sans cookie) */
 export function checkCredentials(rawToken: string, rawCookie = ""): Checked {
-  const token = rawToken.trim().replace(/^["']|["']$/g, "");
+  const token = unquote(rawToken);
   if (!TOKEN.test(token)) return { ok: false, error: "Le jeton doit commencer par xoxc- (session de Slack web) ou xoxp- (app Slack)." };
   if (!isSessionToken(token)) return { ok: true, token };
-  const cookie = cookieValue(rawCookie.replace(/^["']|["']$/g, ""));
+  const cookie = cookieValue(unquote(rawCookie));
   if (!COOKIE.test(cookie)) return { ok: false, error: "Le cookie « d » doit commencer par xoxd-." };
   return { ok: true, token, cookie };
 }
@@ -40,11 +43,12 @@ export const envFile = () => join(stateDir(), "env");
 
 /** ~/.config/n2/env sans ses anciennes lignes Slack, avec les nouvelles ; le reste du fichier est gardé */
 export function withSlackEnv(text: string, c: { token: string; cookie?: string }): string {
-  const kept = text.split("\n").filter((l) => l.trim() && !/^\s*(export\s+)?SLACK_(USER_TOKEN|COOKIE)=/.test(l));
+  const kept = text.split("\n").filter((l) => !/^\s*(export\s+)?SLACK_(USER_TOKEN|COOKIE)=/.test(l));
+  while (kept.length && !kept[kept.length - 1].trim()) kept.pop();
   return `${[...kept, `SLACK_USER_TOKEN=${c.token}`, ...(c.cookie ? [`SLACK_COOKIE=${c.cookie}`] : [])].join("\n")}\n`;
 }
 
-/** Linux, WSL : écrit les lignes Slack dans ~/.config/n2/env (600), lu par le service systemd */
+/** Linux, WSL : écrit les lignes Slack dans ~/.config/n2/env (600), lu par le service systemd sous Linux */
 export function saveEnvFile(c: { token: string; cookie?: string }): string {
   const path = envFile();
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

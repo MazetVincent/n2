@@ -140,7 +140,7 @@ N2 also runs on **Linux** and on **Windows with WSL2** (N2 in the Linux distribu
 | `bun run open` | Chrome, through AppleScript | same command as links; without a display (SSH), the address is printed | same command as links |
 | JetBrains launcher | `/Applications/<IDE>.app/Contents/MacOS/<ide>` | JetBrains Toolbox script (`~/.local/share/JetBrains/Toolbox/scripts/phpstorm`, default) or `/opt/<IDE>/bin/<ide>.sh` | same as Linux (IDE installed in WSL, shown through WSLg); simpler: VS Code or Cursor |
 | VS Code, Cursor | `vscode://file/…` | same, through `xdg-open` | `vscode://vscode-remote/wsl+<distribution>/…`: the Windows editor opens the file in WSL (**WSL** extension required) |
-| Slack sign-in (`bun run slack:login`) | keychain, or `SLACK_USER_TOKEN` and `SLACK_COOKIE` | `~/.config/n2/env` (`SLACK_USER_TOKEN`, `SLACK_COOKIE`) | same as Linux |
+| Slack sign-in (`bun run slack:login`) | keychain, or `SLACK_USER_TOKEN` and `SLACK_COOKIE` | `~/.config/n2/env` (`SLACK_USER_TOKEN`, `SLACK_COOKIE`), read by the service | `~/.config/n2/env`, to load before `bun run dev` (`set -a; . ~/.config/n2/env; set +a`) |
 | Autostart | launchd | systemd user service | no (explanation shown), see [Autostart](#autostart-optional) |
 
 **WSL2**: keep the followed project and N2 in the Linux file system (`~/…`, not `/mnt/c/…`: much slower). The Windows browser reaches `http://n2.localhost:4747` (a `.localhost` name leads to `127.0.0.1`) thanks to WSL2's `localhost` forwarding (on by default; check it is not turned off by `localhostForwarding=false` in `.wslconfig`). The unlock link from `bun run open` opens in that browser.
@@ -370,13 +370,13 @@ Two ways to connect Slack, read-only in both cases.
 
 2. The script explains where to copy the token (`xoxc-…`, developer tools console on [app.slack.com](https://app.slack.com/client)) and the `d` cookie (`xoxd-…`, *Application → Cookies* tab). What you paste is not shown; the script checks both with Slack, then stores them in the macOS keychain (services `n2-slack` and `n2-slack-cookie`). N2 reads them on every call: no need to restart it.
 
-   **Linux, WSL**: no keychain. The script writes `SLACK_USER_TOKEN` and `SLACK_COOKIE` to `~/.config/n2/env` (readable by you only), read by the autostart service; then restart the service:
+   **Linux, WSL**: no keychain. The script writes `SLACK_USER_TOKEN` and `SLACK_COOKIE` to `~/.config/n2/env` (readable by you only), read by the autostart service on Linux; then restart the service:
 
    ```bash
    systemctl --user restart n2-dashboard
    ```
 
-   Without the service: export both variables in the terminal, before `bun run dev`.
+   Without the service (WSL included): load the file in the terminal before `bun run dev`: `set -a; . ~/.config/n2/env; set +a`.
 
 **Internal Slack app**: the official way, if your workspace allows apps.
 
