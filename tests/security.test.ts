@@ -96,6 +96,8 @@ describe("redact : les messages d'erreur envoyés au navigateur ne contiennent p
     ["token Sentry", fake("sntr" + "ys_")],
     ["token Atlassian", fake("ATA" + "TT")],
     ["token Slack", fake("xo" + "xp-")],
+    ["jeton de session Slack", fake("xo" + "xc-")],
+    ["cookie de session Slack", `${fake("xo" + "xd-")}%2Fab%3D`],
   ])("masque un %s", (_label, secret) => {
     const out = redact(`échec : ${secret} refusé`);
     expect(out).not.toContain(secret);

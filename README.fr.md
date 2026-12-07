@@ -138,7 +138,7 @@ N2 tourne aussi sous **Linux** et sous **Windows avec WSL2** (N2 dans la distrib
 | `bun run open` | Chrome, par AppleScript | même commande que les liens ; sans écran graphique (SSH), l'adresse est affichée | même commande que les liens |
 | Lanceur JetBrains | `/Applications/<IDE>.app/Contents/MacOS/<ide>` | script de JetBrains Toolbox (`~/.local/share/JetBrains/Toolbox/scripts/phpstorm`, défaut) ou `/opt/<IDE>/bin/<ide>.sh` | idem Linux (IDE installé dans WSL, affiché par WSLg) ; plus simple : VS Code ou Cursor |
 | VS Code, Cursor | `vscode://file/…` | idem, par `xdg-open` | `vscode://vscode-remote/wsl+<distribution>/…` : l'éditeur de Windows ouvre le fichier dans WSL (extension **WSL** requise) |
-| Token Slack | trousseau, ou `SLACK_USER_TOKEN` | `SLACK_USER_TOKEN` seulement | `SLACK_USER_TOKEN` seulement |
+| Connexion Slack (`bun run slack:login`) | trousseau, ou `SLACK_USER_TOKEN` et `SLACK_COOKIE` | `~/.config/n2/env` (`SLACK_USER_TOKEN`, `SLACK_COOKIE`), lu par le service | `~/.config/n2/env`, à charger avant `bun run dev` (`set -a; . ~/.config/n2/env; set +a`) |
 | Démarrage automatique | launchd | service utilisateur systemd | non (explication affichée), voir [Démarrage automatique](#démarrage-automatique-facultatif) |
 
 **WSL2** : garde le projet suivi et N2 dans le système de fichiers Linux (`~/…`, pas `/mnt/c/…` : beaucoup plus lent). Le navigateur de Windows joint `http://n2.localhost:4747` (un nom en `.localhost` mène à `127.0.0.1`) grâce au renvoi de `localhost` de WSL2 (actif par défaut ; vérifier qu'il n'est pas coupé par `localhostForwarding=false` dans `.wslconfig`). Le lien de déverrouillage de `bun run open` s'ouvre dans ce navigateur.
@@ -187,7 +187,7 @@ Récapitulatif :
 | Sentry | `sentry-cli` | `sentry-cli login` | `sentry` |
 | AWS (CloudWatch, Déploiements) | `aws` | profil SSO avec une session valide | `aws`, `deploy` |
 | Agenda Teams / Outlook | — | lien ICS ou Microsoft Graph | `calendar` |
-| Slack | app Slack interne | token utilisateur dans le trousseau (Linux, WSL : `SLACK_USER_TOKEN`) | `slack` |
+| Slack | — | `bun run slack:login` : session de Slack web, ou token d'une app Slack interne | `slack` |
 | Guide de l'équipe | — | fichier HTML local | `guide` |
 | Liens rapides | — | — | `links` |
 
@@ -356,34 +356,37 @@ Les jetons sont gardés dans `~/.config/n2/microsoft.json` (lisible par toi seul
 
 ### Slack
 
-1. Sur [api.slack.com/apps](https://api.slack.com/apps) : **Create New App → From a manifest**, choisir l'espace de travail, coller [`slack-app-manifest.yml`](slack-app-manifest.yml). L'app ne demande que des droits de **lecture** (salons, messages directs, recherche, noms).
-2. **Install to Workspace**. Selon les réglages de l'espace, un admin doit approuver l'app.
-3. Copier le **User OAuth Token** (`xoxp-…`, page *OAuth & Permissions*) dans le trousseau macOS (sous Linux et WSL, voir plus bas). La commande le demande sans l'afficher ni le garder dans l'historique :
+Deux façons de connecter Slack, en lecture seule dans les deux cas.
+
+**Session de Slack web (sans app à créer)** : N2 reprend ta session de Slack dans le navigateur, avec son jeton `xoxc-` et son cookie `d`. Pas d'app Slack à déclarer ni d'admin pour l'approuver ; N2 n'appelle que des méthodes de lecture. C'est un usage non documenté par Slack : vérifie qu'il est permis dans ton espace de travail. La session dure plusieurs mois ; quand Slack te déconnecte, la carte Slack demande de recommencer.
+
+1. Lance, dans le dossier de N2 :
 
    ```bash
-   security add-generic-password -a "$USER" -s n2-slack -w
+   bun run slack:login
    ```
 
-   Pour le remplacer : la même commande avec `-U`. À défaut, N2 lit la variable d'environnement `SLACK_USER_TOKEN`.
+2. Le script explique où copier le jeton (`xoxc-…`, console des outils de développement sur [app.slack.com](https://app.slack.com/client)) et le cookie `d` (`xoxd-…`, onglet *Application → Cookies*). Ce que tu colles ne s'affiche pas ; le script les vérifie auprès de Slack, puis les range dans le trousseau macOS (services `n2-slack` et `n2-slack-cookie`). N2 les relit à chaque appel : inutile de le redémarrer.
 
-   **Linux, WSL** : pas de trousseau, seule `SLACK_USER_TOKEN` compte. Avec le démarrage automatique, mets-la dans `~/.config/n2/env`, lisible par toi seul : crée le fichier, puis ajoutes-y la ligne `SLACK_USER_TOKEN=xoxp-…` dans ton éditeur,
-
-   ```bash
-   mkdir -p ~/.config/n2 && touch ~/.config/n2/env && chmod 600 ~/.config/n2/env && ${EDITOR:-nano} ~/.config/n2/env
-   ```
-
-   puis redémarre le service :
+   **Linux, WSL** : pas de trousseau. Le script écrit `SLACK_USER_TOKEN` et `SLACK_COOKIE` dans `~/.config/n2/env` (lisible par toi seul), lu par le démarrage automatique sous Linux ; redémarre ensuite le service :
 
    ```bash
    systemctl --user restart n2-dashboard
    ```
 
-   Sans le service : `export SLACK_USER_TOKEN=…` dans le terminal, avant `bun run dev`.
-4. Dans `config.local.json` :
+   Sans le service (WSL compris) : charge le fichier dans le terminal avant `bun run dev` : `set -a; . ~/.config/n2/env; set +a`.
 
-   ```json
-   "slack": { "channels": ["dev-front", "releases"], "messages": 5 }
-   ```
+**App Slack interne** : la voie officielle, si ton espace autorise les apps.
+
+1. Sur [api.slack.com/apps](https://api.slack.com/apps) : **Create New App → From a manifest**, choisir l'espace de travail, coller [`slack-app-manifest.yml`](slack-app-manifest.yml). L'app ne demande que des droits de **lecture** (salons, messages directs, recherche, noms).
+2. **Install to Workspace**. Selon les réglages de l'espace, un admin doit approuver l'app.
+3. Lancer `bun run slack:login` et coller le **User OAuth Token** (`xoxp-…`, page *OAuth & Permissions*) : le cookie n'est pas demandé.
+
+Puis, dans les deux cas, dans `config.local.json` :
+
+```json
+"slack": { "channels": ["dev-front", "releases"], "messages": 5 }
+```
 
 | Option | Défaut | Rôle |
 |---|---|---|
@@ -528,6 +531,7 @@ sh scripts/autostart.sh uninstall
 | `bun run dev` | serveur de développement (rechargement à chaud) |
 | `bun run demo` | N2 avec des données inventées (port 4848), sans config ni compte : pour essayer, montrer ou tester |
 | `bun run open` | ouvre N2 dans Chrome et le déverrouille pour ce navigateur ; `--print` : affiche seulement l'adresse de déverrouillage, pour un autre navigateur ; `--reset` : nouveau jeton, déconnecte tous les navigateurs |
+| `bun run slack:login` | connecte Slack : ta session de Slack web (jeton `xoxc-` et cookie `d`) ou le token d'une app Slack interne, vérifiés auprès de Slack puis rangés dans le trousseau (Linux, WSL : `~/.config/n2/env`) |
 | `bun run status` | l'état de N2 en une ligne (urgences, CI de la branche principale et de ta branche, sources en échec) ; `--json` : le JSON versionné de `/api/status` (`schemaVersion`), pour une barre de menus ou un script |
 | `bun run mcp` | serveur MCP de N2 (stdio), à déclarer dans Claude Code ou Codex ; voir [Fonctions transverses](#fonctions-transverses) |
 | `bun run build` | build de production |
@@ -559,7 +563,7 @@ sh scripts/autostart.sh uninstall
 | « Aucun pipeline principal trouvé » | vérifier `deploy.pipelinePrefix` et `deploy.mainBranch` |
 | `package-lock.json introuvable` | vérifier `libs.projectPath` |
 | « IDE introuvable » | vérifier `codemap.ide` (sous Linux, le lanceur par défaut est le script PhpStorm de JetBrains Toolbox) |
-| « Aucun token Slack trouvé » | ajouter le token au trousseau (service `n2-slack`) ; sous Linux et WSL, définir `SLACK_USER_TOKEN` |
+| « Aucun token Slack trouvé », « Slack refuse la session » | lancer `bun run slack:login` (sous Linux et WSL, redémarrer ensuite le service) |
 | Linux : un lien ne s'ouvre pas | installer `xdg-utils` (`xdg-open`) ou Google Chrome |
 | WSL : `http://n2.localhost:4747` ne répond pas dans Windows | vérifier que le renvoi de `localhost` de WSL2 est actif (`.wslconfig`) et que `bun run dev` tourne dans WSL |
 | « Passages à revoir » vide ou en erreur | `git fetch` dans le projet, pour avoir le commit de révision du guide |
@@ -570,7 +574,7 @@ sh scripts/autostart.sh uninstall
 
 ## Sécurité : rien de sensible dans git, rien d'exposé
 
-- **Aucun token dans le projet** : N2 passe par les CLI déjà connectées. Le token Sentry et l'expiration AWS sont lus au moment de l'appel. Pour AWS, seule la ligne `expiration` du fichier d'identifiants est lue. Les jetons Microsoft (agenda) sont dans `~/.config/n2/microsoft.json`, le token Slack dans le trousseau macOS (Linux, WSL : la variable `SLACK_USER_TOKEN`, ou `~/.config/n2/env` en 600 avec le service) ; ni l'un ni l'autre n'est envoyé au navigateur.
+- **Aucun token dans le projet** : N2 passe par les CLI déjà connectées. Le token Sentry et l'expiration AWS sont lus au moment de l'appel. Pour AWS, seule la ligne `expiration` du fichier d'identifiants est lue. Les jetons Microsoft (agenda) sont dans `~/.config/n2/microsoft.json`, le jeton et le cookie Slack dans le trousseau macOS (Linux, WSL : les variables `SLACK_USER_TOKEN` et `SLACK_COOKIE`, ou `~/.config/n2/env` en 600 avec le service) ; ni l'un ni l'autre n'est envoyé au navigateur.
 - **Tout ce qui est propre au compte pro** est dans `config.local.json`, **ignoré par git** et lisible par toi seul (600 : `bun run setup` le crée ainsi, `bun run check:server` le vérifie ; il peut contenir le lien ICS de l'agenda). Seul `config.example.json` est versionné.
 - **Garde-fous au commit** (`.githooks/pre-commit`, activé par `bun run setup`) et dans la CI : le script maison (`scripts/check-secrets.sh` : secrets ; et l'email pro et les noms du projet pro et de l'entreprise, listés hors du dépôt, une regex par ligne, dans `~/.config/n2/forbidden-words` (600) et dans le secret GitHub `N2_FORBIDDEN_WORDS` pour la CI), puis **gitleaks** s'il est installé (`brew install gitleaks`).
 - **Serveur local verrouillé** :

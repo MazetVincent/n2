@@ -1,7 +1,7 @@
 // Système (macOS, Linux, WSL) et commandes qui en dépendent : ouvrir un lien, une adresse vscode://, le token Slack.
 import { describe, expect, it } from "vitest";
 import { browserCommand, detectPlatform, handlerCommand, onPath, wslSafeUrl, type CommandDeps } from "../src/server/platform.ts";
-import { slackToken } from "../src/server/sources/slack.ts";
+import { slackAuth } from "../src/server/sources/slack.ts";
 import { SourceFailure } from "../src/server/run.ts";
 
 describe("detectPlatform", () => {
@@ -72,32 +72,49 @@ describe("handlerCommand : adresse d'un éditeur (vscode://…)", () => {
   });
 });
 
-describe("slackToken", () => {
+describe("slackAuth", () => {
   const fail = async (p: Promise<unknown>) => {
     const e = await p.then(() => null, (err: unknown) => err);
     expect(e).toBeInstanceOf(SourceFailure);
     return (e as SourceFailure).detail;
   };
+  // faux trousseau : un secret par service
+  const keychain = (items: Record<string, string>, calls: string[] = []) => async (cmd: string, args: string[]) => {
+    calls.push(`${cmd} ${args[2]}`);
+    return items[args[2]] ?? "";
+  };
 
   it("SLACK_USER_TOKEN passe en premier, sur tous les systèmes", async () => {
-    const exec = async () => "xoxp-trousseau";
-    expect(await slackToken("mac", { SLACK_USER_TOKEN: "xoxp-env" }, exec)).toBe("xoxp-env");
-    expect(await slackToken("linux", { SLACK_USER_TOKEN: "xoxp-env" }, exec)).toBe("xoxp-env");
+    const exec = keychain({ "n2-slack": "xoxp-trousseau" });
+    expect(await slackAuth("mac", { SLACK_USER_TOKEN: "xoxp-env" }, exec)).toEqual({ token: "xoxp-env" });
+    expect(await slackAuth("linux", { SLACK_USER_TOKEN: "xoxp-env" }, exec)).toEqual({ token: "xoxp-env" });
   });
 
-  it("macOS : trousseau (security), sinon conseil du trousseau", async () => {
+  it("macOS : trousseau (security), sinon conseil de bun run slack:login", async () => {
     const calls: string[] = [];
-    const exec = async (cmd: string) => (calls.push(cmd), "xoxp-trousseau\n");
-    expect(await slackToken("mac", {}, exec)).toBe("xoxp-trousseau");
-    expect(calls).toEqual(["security"]);
-    expect((await fail(slackToken("mac", {}, async () => ""))).hint).toEqual({ key: "srv_hint_slack_keychain" });
+    expect(await slackAuth("mac", {}, keychain({ "n2-slack": "xoxp-trousseau\n" }, calls))).toEqual({ token: "xoxp-trousseau" });
+    expect(calls).toEqual(["security n2-slack"]);
+    expect((await fail(slackAuth("mac", {}, async () => ""))).hint).toEqual({ key: "srv_hint_slack_login" });
+  });
+
+  it("session web (xoxc-) : le cookie « d » vient avec, encodé pour l'en-tête Cookie", async () => {
+    const calls: string[] = [];
+    const exec = keychain({ "n2-slack": "xoxc-123", "n2-slack-cookie": "xoxd-a%2Fb%3D" }, calls);
+    expect(await slackAuth("mac", {}, exec)).toEqual({ token: "xoxc-123", cookie: "xoxd-a%2Fb%3D" });
+    expect(calls).toEqual(["security n2-slack", "security n2-slack-cookie"]);
+    expect(await slackAuth("linux", { SLACK_USER_TOKEN: "xoxc-123", SLACK_COOKIE: "xoxd-a/b=" }, exec)).toEqual({ token: "xoxc-123", cookie: "xoxd-a%2Fb%3D" });
+  });
+
+  it("session web sans cookie : erreur qui dit de relancer la connexion", async () => {
+    const detail = await fail(slackAuth("mac", {}, keychain({ "n2-slack": "xoxc-123" })));
+    expect(detail).toMatchObject({ kind: "auth", message: { key: "srv_slack_no_cookie" }, hint: { key: "srv_hint_slack_login" } });
   });
 
   it("Linux, WSL : pas de trousseau, conseil de la variable d'environnement", async () => {
     const calls: string[] = [];
-    const exec = async (cmd: string) => (calls.push(cmd), "xoxp-trousseau");
+    const exec = keychain({ "n2-slack": "xoxp-trousseau" }, calls);
     for (const p of ["linux", "wsl"] as const) {
-      const detail = await fail(slackToken(p, {}, exec));
+      const detail = await fail(slackAuth(p, {}, exec));
       expect(detail.kind).toBe("auth");
       expect(detail.hint).toEqual({ key: "srv_hint_slack_env" });
     }

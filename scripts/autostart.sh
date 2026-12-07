@@ -75,7 +75,7 @@ ExecStart=/bin/sh "$DIR/scripts/service.sh"
 Environment="PATH=$PATH_FOR_N2"
 Environment="N2_PORT=${N2_PORT:-4747}"
 $EXTRA_ENV
-# secrets facultatifs (SLACK_USER_TOKEN=…) : fichier lisible par toi seul (chmod 600), jamais dans le projet
+# secrets facultatifs (SLACK_USER_TOKEN=…, SLACK_COOKIE=…, écrits par bun run slack:login) : fichier lisible par toi seul (chmod 600), jamais dans le projet
 EnvironmentFile=-$ENV_FILE
 # redémarre seulement en cas d'arrêt anormal, au plus toutes les 30 s
 Restart=on-failure

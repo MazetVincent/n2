@@ -61,7 +61,7 @@ export function redact(text: string): string {
     .replace(/(gh[pousr]_|github_pat_|sntry[su]_|ATATT)[A-Za-z0-9_+/=-]+/g, "$1••••")
     .replace(/(AKIA|ASIA)[A-Z0-9]{16}/g, "$1••••")
     .replace(/(Bearer\s+)\S+/gi, "$1••••")
-    .replace(/(xox[abeoprs]-)[A-Za-z0-9-]+/g, "$1••••")
+    .replace(/(xox[abcdeoprs]-)[A-Za-z0-9%._+/=-]+/g, "$1••••")
     .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9._-]+/g, "eyJ••••")
     .replace(/(\/owa\/calendar\/)\S+/gi, "$1••••")
     .trim()
